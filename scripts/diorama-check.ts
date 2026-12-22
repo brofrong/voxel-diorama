@@ -22,7 +22,7 @@ const formatBytes = (n: number): string =>
 	n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} КБ` : `${(n / 1024 / 1024).toFixed(2)} МБ`;
 
 if (!skipTypes) {
-	console.log('▸ Проверка типов (svelte-check)…');
+	console.log('▸ Проверка типов (bun check, svelte-check)…');
 	const result = Bun.spawnSync(['bun', 'run', 'check:types'], {
 		cwd: ROOT,
 		stdout: 'pipe',

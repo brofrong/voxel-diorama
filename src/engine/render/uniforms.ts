@@ -1,13 +1,12 @@
 import { uniform } from 'three/tsl';
-import { Color, type Vector3 } from 'three/webgpu';
+import { Color, type UniformNode, type Vector3 } from 'three/webgpu';
 
 const floatUniform = (value: number) => uniform(value);
 const colorUniform = (value: Color) => uniform(value);
-const vec3Uniform = (value: Vector3) => uniform(value);
 
 export type FloatUniform = ReturnType<typeof floatUniform>;
 export type ColorUniform = ReturnType<typeof colorUniform>;
-export type Vec3Uniform = ReturnType<typeof vec3Uniform>;
+export type Vec3Uniform = UniformNode<'vec3', Vector3>;
 
 /** Общие для материалов, неба и частиц параметры атмосферы; обновляются раз в кадр. */
 export interface AtmosphereUniforms {

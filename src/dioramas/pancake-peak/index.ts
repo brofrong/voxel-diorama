@@ -269,7 +269,7 @@ function fork(w: WorldBuilder): void {
 	for (let x = 124; x >= 72; x--) {
 		const top = Math.round(forkY(x));
 		const tines = x < 93;
-		let half = 2;
+		let half: number;
 		if (x >= 122) half = 124 - x + 1;
 		else if (x >= 116) half = 3;
 		else if (x >= 106) half = 2;

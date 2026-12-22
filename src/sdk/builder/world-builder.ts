@@ -307,7 +307,7 @@ export class WorldBuilder extends VoxelCanvas {
 		}
 		const rotate = options.rotate ?? 0;
 		if (!ROTATIONS.includes(rotate)) {
-			throw new Error(`rotate должен быть 0, 90, 180 или 270, получено ${rotate}`);
+			throw new Error(`rotate должен быть 0, 90, 180 или 270, получено ${String(rotate)}`);
 		}
 		if (options.name !== undefined && !ANCHOR_NAME_RE.test(options.name)) {
 			throw new Error(`имя "${options.name}": латиница с маленькой буквы, без точек`);
@@ -353,7 +353,7 @@ export class WorldBuilder extends VoxelCanvas {
 							rz = sx - 1 - x;
 							break;
 						default:
-							throw new Error(`rotate должен быть 0, 90, 180 или 270, получено ${rotate}`);
+							throw new Error(`rotate должен быть 0, 90, 180 или 270, получено ${String(rotate)}`);
 					}
 					this.write(ox + rx, oy + y, oz + rz, ids[local - 1]);
 				}

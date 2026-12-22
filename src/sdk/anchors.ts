@@ -27,6 +27,6 @@ export function rotateFootprint(
 		case 270:
 			return [z, sx - x];
 		default:
-			throw new Error(`rotate должен быть 0, 90, 180 или 270, получено ${rotate}`);
+			throw new Error(`rotate должен быть 0, 90, 180 или 270, получено ${String(rotate)}`);
 	}
 }

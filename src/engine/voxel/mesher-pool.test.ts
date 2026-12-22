@@ -22,11 +22,12 @@ describe('MesherPool', () => {
 	});
 
 	test('выполняет много задач параллельно', async () => {
-		pool = new MesherPool(lut, 2);
+		const mesher = new MesherPool(lut, 2);
+		pool = mesher;
 		const meshes = await Promise.all(
-			Array.from({ length: 10 }, (_, i) => pool?.mesh(singleVoxel(), [i * 32, 0, 0])),
+			Array.from({ length: 10 }, (_, i) => mesher.mesh(singleVoxel(), [i * 32, 0, 0])),
 		);
-		expect(meshes.every((m) => m?.opaque?.indices.length === 36)).toBe(true);
+		expect(meshes.every((m) => m.opaque?.indices.length === 36)).toBe(true);
 	});
 
 	test('dispose отклоняет ожидающие задачи', async () => {

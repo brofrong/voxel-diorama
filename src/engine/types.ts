@@ -109,7 +109,7 @@ export interface EntityInstance {
 /** Что известно о мире после декодирования `.vxb`. */
 export interface WorldContext {
 	anchors: Readonly<Record<string, Vec3>>;
-	groundAt(x: number, z: number): number;
+	groundAt: (x: number, z: number) => number;
 }
 
 export type EntityFactory = (ctx: WorldContext) => EntityInstance[];
