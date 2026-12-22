@@ -1,0 +1,13 @@
+[fmt]
+useTabs = true
+printWidth = 100
+singleQuote = true
+sortImports = true
+ignorePatterns = ["docs/superpowers/"] # Finished specs and plans, kept as written
+
+[lint.categories]
+correctness = "error"
+
+[lint.rules]
+# The pixel fonts of the dioramas spread ASCII strings into letters
+"typescript/no-misused-spread" = "off"

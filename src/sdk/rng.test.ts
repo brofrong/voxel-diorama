@@ -30,7 +30,7 @@ describe('createRng', () => {
 			expect(v >= 2 && v <= 5 && Number.isInteger(v)).toBe(true);
 			seen.add(v);
 		}
-		expect([...seen].sort()).toEqual([2, 3, 4, 5]);
+		expect([...seen].sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
 	});
 
 	test('pick бросает на пустом массиве', () => {

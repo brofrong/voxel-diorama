@@ -320,7 +320,7 @@ export async function mountDiorama(
 		lights = null;
 		stage.dispose();
 		for (const material of Object.values(materials)) material.dispose();
-		renderer.dispose();
+		void renderer.dispose();
 	};
 
 	try {

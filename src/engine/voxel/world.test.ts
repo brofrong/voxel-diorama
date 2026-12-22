@@ -44,7 +44,7 @@ describe('VoxelWorld', () => {
 		w.set(1, 0, 0, 3);
 		w.set(40, 40, 40, 5);
 		expect(w.countVoxels()).toBe(3);
-		expect([...w.usedMaterials()].sort()).toEqual([3, 5]);
+		expect([...w.usedMaterials()].sort((a, b) => a - b)).toEqual([3, 5]);
 		w.set(40, 40, 40, 0);
 		w.pruneEmpty();
 		expect(w.chunks.size).toBe(1);

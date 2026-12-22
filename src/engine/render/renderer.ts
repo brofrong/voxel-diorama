@@ -14,7 +14,7 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<WebGPUR
 		renderer = new WebGPURenderer({ canvas, antialias: true });
 		await renderer.init();
 	} catch (error) {
-		renderer?.dispose();
+		void renderer?.dispose();
 		const reason = error instanceof Error ? error.message : String(error);
 		throw new NoGraphicsError(`браузер не поддерживает ни WebGPU, ни WebGL2 (${reason})`);
 	}

@@ -78,13 +78,13 @@ A diorama describes its world with simple primitives (`box`, `sphere`, `blob`, `
 | `bun run dev`                        | Dev server with live reload of dioramas                           |
 | `bun run diorama:new <slug> "Title"` | Scaffold a new diorama from the template                          |
 | `bun run diorama:check [slug]`       | Type-check, validate and bake a diorama, print stats and warnings |
-| `bun run check`                      | Lint, type-check and run all tests                                |
-| `bun run format`                     | Auto-format with Biome                                            |
+| `bun run check`                      | Lint, check formatting and types, run all tests                   |
+| `bun run format`                     | Auto-format with `bun fmt`                                        |
 | `bun run build`                      | Bake all dioramas and build the static site                       |
 
 ## Tech stack
 
-[Bun](https://bun.sh) · [SvelteKit](https://svelte.dev/docs/kit) + Svelte 5 · [Three.js](https://threejs.org) (WebGPU + TSL) · [Vite](https://vite.dev) · [Zod](https://zod.dev) · [Biome](https://biomejs.dev)
+[Bun](https://bun.sh) · [SvelteKit](https://svelte.dev/docs/kit) + Svelte 5 · [Three.js](https://threejs.org) (WebGPU + TSL) · [Vite](https://vite.dev) · [Zod](https://zod.dev)
 
 Every push to `main` is checked, built and deployed to GitHub Pages automatically.
 

@@ -33,7 +33,7 @@ export interface BehaviourContext {
 	/** Общий seed всех экземпляров одной сущности (групповые поведения, `flock`). */
 	groupSeed: number;
 	/** y поверхности (над верхним твёрдым вокселем). */
-	groundAt(x: number, z: number): number;
+	groundAt: (x: number, z: number) => number;
 	/** Мировые координаты якоря; неизвестное имя — исключение. */
 	anchor(name: string): Vec3;
 }

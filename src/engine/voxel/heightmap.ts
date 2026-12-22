@@ -4,7 +4,7 @@ import type { VoxelWorld } from './world.ts';
 
 export interface Heightmap {
 	/** y поверхности в точке (билинейно между центрами колонок); вне мира — 0. */
-	groundAt(x: number, z: number): number;
+	groundAt: (x: number, z: number) => number;
 	/** Высота земли по колонкам (x + z·width). */
 	columns: Int16Array;
 	/** Поверхность для частиц: над верхним непустым вокселем (вода и стекло — тоже). */

@@ -528,7 +528,7 @@ export function buildFigurehead(w: WorldBuilder): void {
 		const z = ZC + s * 4;
 		w.box([135, 28, z], [136, 29, z], 'ink');
 		w.set([136, 29, z], 'emblem-white');
-		w.set([134, 26, z + s * 0], 'blush');
+		w.set([134, 26, z], 'blush');
 		w.set([133, 26, z], 'blush');
 		for (let x = 134; x <= 138; x++) {
 			const y = 24 + Math.round(((x - 136) / 2) ** 2 * 0.6);
