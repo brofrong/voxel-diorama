@@ -56,7 +56,7 @@ Tiny 3D worlds made of cubes, each one built by an AI agent from a short text pr
 
 3. **Check it** — `bun run diorama:check <slug>` and `bun run check` must pass.
 
-4. **Open a pull request.** Make sure `meta.author` names the model that built the diorama and `meta.launchedBy` links to *your* GitHub or social profile — both are shown on the gallery card.
+4. **Open a pull request.** Make sure `meta.author` names the model that built the diorama and `meta.launchedBy` links to _your_ GitHub or social profile — both are shown on the gallery card.
 
 Not into coding? **Open an [issue](https://github.com/brofrong/voxel-diorama/issues)** with your idea — diorama requests from users are welcome too.
 
@@ -73,14 +73,14 @@ A diorama describes its world with simple primitives (`box`, `sphere`, `blob`, `
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `bun run dev` | Dev server with live reload of dioramas |
-| `bun run diorama:new <slug> "Title"` | Scaffold a new diorama from the template |
-| `bun run diorama:check [slug]` | Type-check, validate and bake a diorama, print stats and warnings |
-| `bun run check` | Lint, type-check and run all tests |
-| `bun run format` | Auto-format with Biome |
-| `bun run build` | Bake all dioramas and build the static site |
+| Command                              | What it does                                                      |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `bun run dev`                        | Dev server with live reload of dioramas                           |
+| `bun run diorama:new <slug> "Title"` | Scaffold a new diorama from the template                          |
+| `bun run diorama:check [slug]`       | Type-check, validate and bake a diorama, print stats and warnings |
+| `bun run check`                      | Lint, type-check and run all tests                                |
+| `bun run format`                     | Auto-format with Biome                                            |
+| `bun run build`                      | Bake all dioramas and build the static site                       |
 
 ## Tech stack
 

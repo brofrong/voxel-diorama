@@ -78,14 +78,17 @@ CLAUDE.md, .claude/skills/new-diorama/SKILL.md                                  
 ```
 
 ---
+
 ### Task 1: Время суток — чистая математика
 
 **Files:**
+
 - Modify: `src/engine/types.ts` (только новые типы)
 - Create: `src/engine/atmosphere/daycycle.ts`
 - Test: `src/engine/atmosphere/daycycle.test.ts`
 
 **Interfaces:**
+
 - Consumes: `LIGHTING`, `LightingPreset` (`src/engine/atmosphere/presets.ts`), `hexToRgb8`, `rgb8ToHex` (`src/engine/voxel/palette.ts`).
 - Produces (`types.ts`): `interface TimeConfig { start: number; speed: number; cycle: number }`, `type SkyKind = 'gradient' | 'solid' | 'realistic' | 'stylized'`, `interface SkyConfig { kind: SkyKind; color?: string }`.
 - Produces (`daycycle.ts`): `TIME_SYNONYMS`, `TIME_SPEEDS`, `DEFAULT_TIME`, `wrapHour(h)`, `hourAt(elapsed, time)`, `sunDirection(hour): Vec3`, `moonDirection(hour): Vec3`, `sunElevation(hour)`, `nightFactor(hour)`, `emissiveScale(night)`, `type Palette`, `paletteAt(hour): Palette`, `directionalLight(hour): { direction: Vec3; intensityFactor: number }`, `class DayClock { constructor(time: TimeConfig); readonly cycle; get hour(); get speed(); advance(dt); setHour(h); setSpeed(x); reset(time) }`.
@@ -295,7 +298,8 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 /** 0 — день, 1 — ночь; плавно около горизонта. */
-export const nightFactor = (hour: number): number => 1 - smoothstep(-0.12, 0.12, sunElevation(hour));
+export const nightFactor = (hour: number): number =>
+	1 - smoothstep(-0.12, 0.12, sunElevation(hour));
 
 /** Множитель свечения материалов (окна ярче ночью). */
 export const emissiveScale = (night: number): number => 0.6 + 0.9 * night;
@@ -414,11 +418,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 2: Время суток в схеме, движке и вьюере
 
 **Files:**
+
 - Create: `src/sdk/atmosphere/config.ts`, `src/engine/render/uniforms.ts`
 - Modify: `src/engine/types.ts` (`SceneConfig`), `src/sdk/schema.ts`, `src/engine/render/materials.ts`, `src/engine/render/stage.ts`, `src/engine/index.ts`, `src/lib/components/Viewer.svelte`
 - Test: `src/sdk/atmosphere/config.test.ts`, `src/sdk/schema.test.ts`
 
 **Interfaces:**
+
 - Consumes: всё из Task 1.
 - Produces:
   - `SceneConfig.time: TimeConfig` (было `TimeOfDay`), `SceneConfig.sky: SkyConfig`, `SceneConfig.seed: number`.
@@ -447,8 +453,16 @@ describe('time', () => {
 	});
 
 	test('новое { start, speed, cycle } с синонимом и частичными полями', () => {
-		expect(normalizeTime({ start: 'night', speed: 0.5 })).toEqual({ start: 23, speed: 0.5, cycle: 120 });
-		expect(normalizeTime({ start: 21, speed: 1, cycle: 180 })).toEqual({ start: 21, speed: 1, cycle: 180 });
+		expect(normalizeTime({ start: 'night', speed: 0.5 })).toEqual({
+			start: 23,
+			speed: 0.5,
+			cycle: 120,
+		});
+		expect(normalizeTime({ start: 21, speed: 1, cycle: 180 })).toEqual({
+			start: 21,
+			speed: 1,
+			cycle: 180,
+		});
 	});
 
 	test('неверные значения отвергаются', () => {
@@ -474,11 +488,19 @@ describe('sky', () => {
 	test('строки и solid с цветом', () => {
 		expect(normalizeSky(undefined)).toEqual({ kind: 'gradient' });
 		expect(normalizeSky('stylized')).toEqual({ kind: 'stylized' });
-		expect(normalizeSky({ kind: 'solid', color: '#AABBCC' })).toEqual({ kind: 'solid', color: '#aabbcc' });
+		expect(normalizeSky({ kind: 'solid', color: '#AABBCC' })).toEqual({
+			kind: 'solid',
+			color: '#aabbcc',
+		});
 	});
 
 	test('неверное небо отвергается', () => {
-		for (const bad of ['space', { kind: 'solid', color: 'red' }, { kind: 'gradient', color: '#ffffff' }, 5]) {
+		for (const bad of [
+			'space',
+			{ kind: 'solid', color: 'red' },
+			{ kind: 'gradient', color: '#ffffff' },
+			5,
+		]) {
 			expect(isSkyInput(bad)).toBe(false);
 		}
 	});
@@ -488,30 +510,34 @@ describe('sky', () => {
 Добавить в `src/sdk/schema.test.ts` (внутрь `describe('defineDiorama')` и `describe('toSceneConfig')` соответственно):
 
 ```ts
-	test('атмосфера по умолчанию: день, время стоит, небо градиент', () => {
-		const d = defineDiorama(minimal());
-		expect(d.atmosphere).toEqual({
-			time: { start: 13, speed: 0, cycle: 120 },
-			sky: { kind: 'gradient' },
-			fog: 0,
-		});
+test('атмосфера по умолчанию: день, время стоит, небо градиент', () => {
+	const d = defineDiorama(minimal());
+	expect(d.atmosphere).toEqual({
+		time: { start: 13, speed: 0, cycle: 120 },
+		sky: { kind: 'gradient' },
+		fog: 0,
 	});
+});
 
-	test('неверное время — понятная ошибка', () => {
-		const input = { ...minimal(), atmosphere: { time: { speed: 3 } } } as unknown as DioramaInput;
-		expect(() => defineDiorama(input)).toThrow('time: ожидается');
-	});
+test('неверное время — понятная ошибка', () => {
+	const input = { ...minimal(), atmosphere: { time: { speed: 3 } } } as unknown as DioramaInput;
+	expect(() => defineDiorama(input)).toThrow('time: ожидается');
+});
 ```
 
 ```ts
-	test('SceneConfig получает время, небо и seed', () => {
-		const scene = toSceneConfig(
-			defineDiorama({ ...minimal(), seed: 9, atmosphere: { time: { fixed: 'night' }, sky: 'realistic' } }),
-		);
-		expect(scene.time).toEqual({ start: 23, speed: 0, cycle: 120 });
-		expect(scene.sky).toEqual({ kind: 'realistic' });
-		expect(scene.seed).toBe(9);
-	});
+test('SceneConfig получает время, небо и seed', () => {
+	const scene = toSceneConfig(
+		defineDiorama({
+			...minimal(),
+			seed: 9,
+			atmosphere: { time: { fixed: 'night' }, sky: 'realistic' },
+		}),
+	);
+	expect(scene.time).toEqual({ start: 23, speed: 0, cycle: 120 });
+	expect(scene.sky).toEqual({ kind: 'realistic' });
+	expect(scene.seed).toBe(9);
+});
 ```
 
 Существующие тесты, которые ожидают `scene.time === 'day'` или `atmosphere: { time: { fixed: 'day' }, fog: 0 }`, обновить под новую форму (это изменение интерфейса из спека).
@@ -529,8 +555,7 @@ import type { SkyConfig, SkyKind, TimeConfig, TimeOfDay } from '../../engine/typ
 import { HEX_COLOR } from '../materials.ts';
 
 export type TimeInput =
-	| { fixed: TimeOfDay }
-	| { start?: number | TimeOfDay; speed?: number; cycle?: number };
+	{ fixed: TimeOfDay } | { start?: number | TimeOfDay; speed?: number; cycle?: number };
 
 export type SkyInput = SkyKind | { kind: SkyKind; color?: string };
 
@@ -558,14 +583,20 @@ export function isTimeInput(v: unknown): v is TimeInput {
 		if (!ok) return false;
 	}
 	if (speed !== undefined && !(TIME_SPEEDS as readonly unknown[]).includes(speed)) return false;
-	if (cycle !== undefined && !(typeof cycle === 'number' && cycle >= 30 && cycle <= 3600)) return false;
+	if (cycle !== undefined && !(typeof cycle === 'number' && cycle >= 30 && cycle <= 3600))
+		return false;
 	return true;
 }
 
 export function normalizeTime(v: TimeInput | undefined): TimeConfig {
 	if (v === undefined) return { ...DEFAULT_TIME };
 	if ('fixed' in v) return { start: TIME_SYNONYMS[v.fixed], speed: 0, cycle: DEFAULT_TIME.cycle };
-	const start = v.start === undefined ? DEFAULT_TIME.start : isSynonym(v.start) ? TIME_SYNONYMS[v.start] : v.start;
+	const start =
+		v.start === undefined
+			? DEFAULT_TIME.start
+			: isSynonym(v.start)
+				? TIME_SYNONYMS[v.start]
+				: v.start;
 	return { start, speed: v.speed ?? DEFAULT_TIME.speed, cycle: v.cycle ?? DEFAULT_TIME.cycle };
 }
 
@@ -673,6 +704,7 @@ export function createAtmosphereUniforms(): AtmosphereUniforms {
 - [ ] **Step 7: `Stage.setHour`**
 
 В `src/engine/render/stage.ts`:
+
 - конструктор `(renderer, config, private readonly uniforms: AtmosphereUniforms)`;
 - импорт `directionalLight, emissiveScale, nightFactor, paletteAt` из `../atmosphere/daycycle.ts`; убрать импорт `LIGHTING`;
 - заменить метод `setTime` на:
@@ -707,23 +739,23 @@ export function createAtmosphereUniforms(): AtmosphereUniforms {
 - После `createRenderer`:
 
 ```ts
-	const uniforms = createAtmosphereUniforms();
-	const stage = new Stage(renderer, config, uniforms);
-	const materials = createWorldMaterials(uniforms);
-	const capture = options.fixedTime !== undefined;
-	const clock = new DayClock(config.time);
-	const currentHour = (): number => (capture ? config.time.start : clock.hour);
+const uniforms = createAtmosphereUniforms();
+const stage = new Stage(renderer, config, uniforms);
+const materials = createWorldMaterials(uniforms);
+const capture = options.fixedTime !== undefined;
+const clock = new DayClock(config.time);
+const currentHour = (): number => (capture ? config.time.start : clock.hour);
 ```
 
 - `frame()`:
 
 ```ts
-	const frame = (): void => {
-		uniforms.time.value = animTime;
-		stage.setHour(currentHour());
-		layer?.update(animTime);
-		stage.render();
-	};
+const frame = (): void => {
+	uniforms.time.value = animTime;
+	stage.setHour(currentHour());
+	layer?.update(animTime);
+	stage.render();
+};
 ```
 
 - В `loop` после вычисления `dt` (вынести `const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));`): `if (!capture) { animTime += dt; clock.advance(dt); }`.
@@ -762,15 +794,15 @@ export function createAtmosphereUniforms(): AtmosphereUniforms {
 В `src/lib/components/Viewer.svelte`:
 
 ```ts
-	// Старт и скорость времени применяются без перезагрузки страницы; остальное — см. reload().
-	const sceneFingerprint = (s: SceneConfig): string =>
-		JSON.stringify({ ...s, time: { cycle: s.time.cycle } });
+// Старт и скорость времени применяются без перезагрузки страницы; остальное — см. reload().
+const sceneFingerprint = (s: SceneConfig): string =>
+	JSON.stringify({ ...s, time: { cycle: s.time.cycle } });
 
-	$effect(() => {
-		if (!controller) return;
-		controller.setHour(scene.time.start);
-		controller.setTimeSpeed(scene.time.speed);
-	});
+$effect(() => {
+	if (!controller) return;
+	controller.setHour(scene.time.start);
+	controller.setTimeSpeed(scene.time.speed);
+});
 ```
 
 (заменяет прежний `$effect` с `setTime(scene.time)`.)
@@ -795,15 +827,18 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ```
 
 ---
+
 ### Task 3: Небо — четыре варианта
 
 **Files:**
+
 - Create: `src/engine/atmosphere/random.ts`, `src/engine/atmosphere/layout.ts`, `src/engine/atmosphere/skies.ts`
 - Delete: `src/engine/atmosphere/sky.ts`
 - Modify: `src/engine/atmosphere/daycycle.ts` (экспорт `mixHex`), `src/engine/render/stage.ts`, `src/engine/index.ts`, `src/lib/components/Viewer.svelte`
 - Test: `src/engine/atmosphere/layout.test.ts`
 
 **Interfaces:**
+
 - Consumes: `paletteAt`, `sunDirection`, `moonDirection`, `nightFactor`, `Palette` (Task 1); `SkyConfig` (Task 1); `SceneConfig.sky`, `SceneConfig.seed`, `AtmosphereUniforms` (Task 2).
 - Produces:
   - `mulberry32(seed): () => number`.
@@ -1097,7 +1132,11 @@ function clouds(root: Group, radius: number, seed: number): Part {
 		const cy = c.height * radius;
 		for (const b of c.boxes) {
 			m.compose(
-				new Vector3(cx + b.offset[0] * cloudSize, cy + b.offset[1] * cloudSize, cz + b.offset[2] * cloudSize),
+				new Vector3(
+					cx + b.offset[0] * cloudSize,
+					cy + b.offset[1] * cloudSize,
+					cz + b.offset[2] * cloudSize,
+				),
 				q,
 				new Vector3(b.size[0] * cloudSize, b.size[1] * cloudSize, b.size[2] * cloudSize),
 			);
@@ -1121,7 +1160,12 @@ function clouds(root: Group, radius: number, seed: number): Part {
 }
 
 /** Создаёт выбранный вариант неба и добавляет его в сцену. */
-export function createSkyView(config: SkyConfig, scene: Scene, radius: number, seed: number): SkyView {
+export function createSkyView(
+	config: SkyConfig,
+	scene: Scene,
+	radius: number,
+	seed: number,
+): SkyView {
 	const root = new Group();
 	scene.add(root);
 	const parts: Part[] = [];
@@ -1209,20 +1253,21 @@ export function createSkyView(config: SkyConfig, scene: Scene, radius: number, s
 - [ ] **Step 6: Stage и контроллер**
 
 `src/engine/render/stage.ts`:
+
 - убрать импорт и поле `sky` из `../atmosphere/sky.ts`; добавить `import { createSkyView, type SkyView } from '../atmosphere/skies.ts';` и `moonDirection, sunDirection` из daycycle;
 - поля: `private skyView: SkyView; sky: SkyConfig; private skyRadius: number; private seed: number; private lastHour = 13;`
 - в конструкторе вместо `createSky(...)`: `this.skyRadius = far * 0.9; this.seed = config.seed; this.sky = config.sky; this.skyView = createSkyView(config.sky, this.scene, this.skyRadius, config.seed);` и убрать `this.sky.mesh` из `scene.add(...)`;
 - в `setHour` вместо `this.sky.setColors(...)`:
 
 ```ts
-		this.lastHour = hour;
-		this.skyView.update({
-			palette: p,
-			sunDirection: sunDirection(hour),
-			moonDirection: moonDirection(hour),
-			night,
-			time: this.uniforms.time.value,
-		});
+this.lastHour = hour;
+this.skyView.update({
+	palette: p,
+	sunDirection: sunDirection(hour),
+	moonDirection: moonDirection(hour),
+	night,
+	time: this.uniforms.time.value,
+});
 ```
 
 - новый метод:
@@ -1280,11 +1325,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 4: Качество, конвейер пост-обработки, тени
 
 **Files:**
+
 - Modify: `src/engine/types.ts`, `src/engine/render/stage.ts`, `src/engine/index.ts`
 - Create: `src/engine/render/quality.ts`, `src/engine/render/pipeline.ts`
 - Test: `src/engine/render/quality.test.ts`
 
 **Interfaces:**
+
 - Consumes: `Stage`, `AtmosphereUniforms` (Task 2), `nightFactor` (Task 1).
 - Produces:
   - `type QualityLevel = 'low' | 'medium' | 'high'`, `type QualitySetting = 'auto' | QualityLevel` (`types.ts`).
@@ -1340,9 +1387,36 @@ describe('понижение', () => {
 });
 
 test('пресеты соответствуют таблице спека', () => {
-	expect(QUALITY_PRESETS.low).toMatchObject({ dpr: 1, shadowMapSize: 1024, bloom: false, gtao: false, particles: 0.3, waves: false, aa: 'fxaa', csm: false });
-	expect(QUALITY_PRESETS.medium).toMatchObject({ dpr: 1.5, shadowMapSize: 2048, bloom: true, gtao: false, particles: 0.6, waves: true, aa: 'msaa2', csm: false });
-	expect(QUALITY_PRESETS.high).toMatchObject({ dpr: 2, shadowMapSize: 2048, bloom: true, gtao: true, particles: 1, waves: true, aa: 'msaa4', csm: true });
+	expect(QUALITY_PRESETS.low).toMatchObject({
+		dpr: 1,
+		shadowMapSize: 1024,
+		bloom: false,
+		gtao: false,
+		particles: 0.3,
+		waves: false,
+		aa: 'fxaa',
+		csm: false,
+	});
+	expect(QUALITY_PRESETS.medium).toMatchObject({
+		dpr: 1.5,
+		shadowMapSize: 2048,
+		bloom: true,
+		gtao: false,
+		particles: 0.6,
+		waves: true,
+		aa: 'msaa2',
+		csm: false,
+	});
+	expect(QUALITY_PRESETS.high).toMatchObject({
+		dpr: 2,
+		shadowMapSize: 2048,
+		bloom: true,
+		gtao: true,
+		particles: 1,
+		waves: true,
+		aa: 'msaa4',
+		csm: true,
+	});
 });
 ```
 
@@ -1380,9 +1454,36 @@ export interface QualityPreset {
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
-	low: { dpr: 1, shadowMapSize: 1024, bloom: false, gtao: false, particles: 0.3, waves: false, aa: 'fxaa', csm: false },
-	medium: { dpr: 1.5, shadowMapSize: 2048, bloom: true, gtao: false, particles: 0.6, waves: true, aa: 'msaa2', csm: false },
-	high: { dpr: 2, shadowMapSize: 2048, bloom: true, gtao: true, particles: 1, waves: true, aa: 'msaa4', csm: true },
+	low: {
+		dpr: 1,
+		shadowMapSize: 1024,
+		bloom: false,
+		gtao: false,
+		particles: 0.3,
+		waves: false,
+		aa: 'fxaa',
+		csm: false,
+	},
+	medium: {
+		dpr: 1.5,
+		shadowMapSize: 2048,
+		bloom: true,
+		gtao: false,
+		particles: 0.6,
+		waves: true,
+		aa: 'msaa2',
+		csm: false,
+	},
+	high: {
+		dpr: 2,
+		shadowMapSize: 2048,
+		bloom: true,
+		gtao: true,
+		particles: 1,
+		waves: true,
+		aa: 'msaa4',
+		csm: true,
+	},
 };
 
 /** Каскадные тени включаются, если сторона диорамы больше этого. */
@@ -1401,7 +1502,11 @@ export function pickQuality(caps: DeviceCaps): QualityLevel {
 	return 'high';
 }
 
-export function resolveQuality(setting: QualitySetting, caps: DeviceCaps, capture: boolean): QualityLevel {
+export function resolveQuality(
+	setting: QualitySetting,
+	caps: DeviceCaps,
+	capture: boolean,
+): QualityLevel {
 	if (capture) return 'high';
 	return setting === 'auto' ? pickQuality(caps) : setting;
 }
@@ -1496,6 +1601,7 @@ export function createPipeline(
 - [ ] **Step 6: Качество в Stage**
 
 `src/engine/render/stage.ts`:
+
 - импорты: `CSMShadowNode` из `three/addons/csm/CSMShadowNode.js`; `createPipeline, type Pipeline` из `./pipeline.ts`; `CSM_MIN_SPAN, QUALITY_PRESETS, type QualityPreset` из `./quality.ts`; `QualityLevel` из `../types.ts`;
 - поля: `quality: QualityLevel = 'high'; preset: QualityPreset = QUALITY_PRESETS.high; private pipeline: Pipeline; private readonly span: number;`
 - в конструкторе: `this.span = Math.max(sx, sz);` и в конце: `this.pipeline = createPipeline(renderer, this.scene, this.camera, this.preset); this.setQuality('high');` (до `setHour`);
@@ -1537,37 +1643,38 @@ export function createPipeline(
 - [ ] **Step 7: Качество в контроллере**
 
 `src/engine/index.ts`:
+
 - импорт `type DeviceCaps, lowerQuality, resolveQuality, shouldDowngrade` из `./render/quality.ts`; экспорт типов `QualityLevel, QualitySetting`;
 - `MountOptions` + `quality?: QualitySetting;`
 - после создания `stage`:
 
 ```ts
-	const caps: DeviceCaps = {
-		backend: backendName(renderer),
-		cores: navigator.hardwareConcurrency || 4,
-		coarsePointer: window.matchMedia('(pointer: coarse)').matches,
-	};
-	let qualitySetting: QualitySetting = options.quality ?? 'auto';
-	let frameSamples: number[] | null = null;
-	const applyQuality = (): void => {
-		stage.setQuality(resolveQuality(qualitySetting, caps, capture));
-		// Наблюдаем первые 3 с только в «Авто» и не в режиме скриншота.
-		frameSamples = qualitySetting === 'auto' && !capture ? [] : null;
-	};
-	applyQuality();
+const caps: DeviceCaps = {
+	backend: backendName(renderer),
+	cores: navigator.hardwareConcurrency || 4,
+	coarsePointer: window.matchMedia('(pointer: coarse)').matches,
+};
+let qualitySetting: QualitySetting = options.quality ?? 'auto';
+let frameSamples: number[] | null = null;
+const applyQuality = (): void => {
+	stage.setQuality(resolveQuality(qualitySetting, caps, capture));
+	// Наблюдаем первые 3 с только в «Авто» и не в режиме скриншота.
+	frameSamples = qualitySetting === 'auto' && !capture ? [] : null;
+};
+applyQuality();
 ```
 
 - в `loop` после вычисления `dt`:
 
 ```ts
-		if (frameSamples) {
-			frameSamples.push(dt * 1000);
-			const verdict = shouldDowngrade(frameSamples);
-			if (verdict !== null) {
-				frameSamples = null;
-				if (verdict) stage.setQuality(lowerQuality(stage.quality));
-			}
-		}
+if (frameSamples) {
+	frameSamples.push(dt * 1000);
+	const verdict = shouldDowngrade(frameSamples);
+	if (verdict !== null) {
+		frameSamples = null;
+		if (verdict) stage.setQuality(lowerQuality(stage.quality));
+	}
+}
 ```
 
 - контроллер:
@@ -1612,9 +1719,11 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 5: Вода и стекло
 
 **Files:**
+
 - Modify: `src/engine/render/materials.ts`
 
 **Interfaces:**
+
 - Consumes: `AtmosphereUniforms` (`time`, `horizon`, `waves`, `emissiveScale`) (Task 2).
 - Produces: материалы слоёв `water` и `glass` с волнами и френелем (сигнатуры не меняются).
 
@@ -1653,7 +1762,10 @@ const WAVE_AMPLITUDE = 0.08;
 /** Френель: 0 при взгляде в лоб, 1 по касательной. */
 const fresnel = () => pow(oneMinus(saturate(dot(normalView, positionViewDirection))), 3);
 
-export function createVoxelMaterial(layer: VoxelLayer, u: AtmosphereUniforms): MeshStandardNodeMaterial {
+export function createVoxelMaterial(
+	layer: VoxelLayer,
+	u: AtmosphereUniforms,
+): MeshStandardNodeMaterial {
 	const material = new MeshStandardNodeMaterial({
 		metalness: 0,
 		roughness: layer === 'opaque' ? 0.9 : layer === 'water' ? 0.15 : 0.05,
@@ -1680,8 +1792,15 @@ export function createVoxelMaterial(layer: VoxelLayer, u: AtmosphereUniforms): M
 		const amp = float(WAVE_AMPLITUDE).mul(u.waves).mul(isTop);
 		const height = sin(a1).mul(0.5).add(sin(a2).mul(0.35)).add(sin(a3).mul(0.15)).mul(amp);
 		material.positionNode = p.add(vec3(0, height, 0));
-		const dx = cos(a1).mul(0.45 * 0.5).add(cos(a2).mul(0.2 * 0.35)).add(cos(a3).mul(0.9 * 0.15)).mul(amp);
-		const dz = cos(a2).mul(0.6 * 0.35).add(cos(a3).mul(0.9 * 0.15)).mul(amp);
+		const dx = cos(a1)
+			.mul(0.45 * 0.5)
+			.add(cos(a2).mul(0.2 * 0.35))
+			.add(cos(a3).mul(0.9 * 0.15))
+			.mul(amp);
+		const dz = cos(a2)
+			.mul(0.6 * 0.35)
+			.add(cos(a3).mul(0.9 * 0.15))
+			.mul(amp);
 		const waveNormal = normalize(vec3(dx.negate(), 1, dz.negate()));
 		material.normalNode = transformNormalToView(mix(normalLocal, waveNormal, isTop));
 		material.colorNode = mix(base, u.horizon, fresnel().mul(0.6));
@@ -1695,7 +1814,9 @@ export function createVoxelMaterial(layer: VoxelLayer, u: AtmosphereUniforms): M
 	return material;
 }
 
-export function createWorldMaterials(u: AtmosphereUniforms): Record<VoxelLayer, MeshStandardNodeMaterial> {
+export function createWorldMaterials(
+	u: AtmosphereUniforms,
+): Record<VoxelLayer, MeshStandardNodeMaterial> {
 	return {
 		opaque: createVoxelMaterial('opaque', u),
 		water: createVoxelMaterial('water', u),
@@ -1724,14 +1845,17 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ```
 
 ---
+
 ### Task 6: SDK частиц и света
 
 **Files:**
+
 - Modify: `src/engine/types.ts` (типы), `src/sdk/schema.ts`, `src/sdk/index.ts`, `src/sdk/schema.test.ts`
 - Create: `src/sdk/atmosphere/particles.ts`, `src/sdk/atmosphere/lights.ts`, `src/sdk/atmosphere/runtime.ts`, `src/sdk/atmosphere/index.ts`
 - Test: `src/sdk/atmosphere/particles.test.ts`, `src/sdk/atmosphere/runtime.test.ts`
 
 **Interfaces:**
+
 - Consumes: `Point`, `resolvePoint` (`src/sdk/entities/types.ts`), `HEX_COLOR` (`src/sdk/materials.ts`), `WorldContext` (`src/engine/types.ts`).
 - Produces (`src/engine/types.ts`):
 
@@ -1800,7 +1924,18 @@ export type AtmosphereFactory = (ctx: AtmosphereContext) => AtmosphereSpec;
 ```ts
 import { describe, expect, test } from 'bun:test';
 import { pointLight } from './lights.ts';
-import { dust, fire, fireflies, isParticleDef, leaves, mist, rain, smoke, snow, sparks } from './particles.ts';
+import {
+	dust,
+	fire,
+	fireflies,
+	isParticleDef,
+	leaves,
+	mist,
+	rain,
+	smoke,
+	snow,
+	sparks,
+} from './particles.ts';
 
 describe('фабрики частиц', () => {
 	test('возвращают описания', () => {
@@ -1837,7 +1972,11 @@ describe('фабрики частиц', () => {
 
 describe('pointLight', () => {
 	test('значения по умолчанию и проверки', () => {
-		expect(pointLight({ at: [1, 1] }).options).toMatchObject({ intensity: 2, distance: 10, color: '#ffd27a' });
+		expect(pointLight({ at: [1, 1] }).options).toMatchObject({
+			intensity: 2,
+			distance: 10,
+			color: '#ffd27a',
+		});
 		expect(() => pointLight({})).toThrow('ровно одно из at или attachTo');
 		expect(() => pointLight({ at: [1, 1], intensity: -1 })).toThrow('intensity');
 		expect(() => pointLight({ at: [1, 1], distance: 0 })).toThrow('distance');
@@ -1862,8 +2001,11 @@ const ctx = (over: Partial<AtmosphereContext> = {}): AtmosphereContext => ({
 	...over,
 });
 
-const run = (particles = [] as ReturnType<typeof smoke>[], lights = [] as ReturnType<typeof pointLight>[], c = ctx()) =>
-	createAtmosphereRuntime({ seed: 3, size: c.size, particles, lights }, c);
+const run = (
+	particles = [] as ReturnType<typeof smoke>[],
+	lights = [] as ReturnType<typeof pointLight>[],
+	c = ctx(),
+) => createAtmosphereRuntime({ seed: 3, size: c.size, particles, lights }, c);
 
 describe('createAtmosphereRuntime: частицы', () => {
 	test('точечный эмиттер на якоре: число = rate × lifetime', () => {
@@ -1905,11 +2047,15 @@ describe('createAtmosphereRuntime: частицы', () => {
 
 	test('attachTo: сущность из нескольких экземпляров или опечатка — понятные ошибки', () => {
 		expect(() => run([smoke({ attachTo: 'birds' })])).toThrow('укажи birds[0]…birds[1]');
-		expect(() => run([smoke({ attachTo: 'bot' })])).toThrow('неизвестная сущность "bot". Есть: boat, birds[0], birds[1]');
+		expect(() => run([smoke({ attachTo: 'bot' })])).toThrow(
+			'неизвестная сущность "bot". Есть: boat, birds[0], birds[1]',
+		);
 	});
 
 	test('неизвестный якорь — ошибка с номером эмиттера', () => {
-		expect(() => run([smoke({ at: 'mill.chimney' })])).toThrow('particles[0] smoke: неизвестный якорь "mill.chimney"');
+		expect(() => run([smoke({ at: 'mill.chimney' })])).toThrow(
+			'particles[0] smoke: неизвестный якорь "mill.chimney"',
+		);
 	});
 
 	test('больше 20 000 частиц — ошибка', () => {
@@ -1927,10 +2073,13 @@ describe('createAtmosphereRuntime: частицы', () => {
 
 describe('createAtmosphereRuntime: свет', () => {
 	test('позиция, мерцание, ночь, attach', () => {
-		const { lights } = run([], [
-			pointLight({ at: 'house.chimney', flicker: true }),
-			pointLight({ attachTo: 'boat', onlyAtNight: true }),
-		]);
+		const { lights } = run(
+			[],
+			[
+				pointLight({ at: 'house.chimney', flicker: true }),
+				pointLight({ attachTo: 'boat', onlyAtNight: true }),
+			],
+		);
 		expect(lights[0]).toMatchObject({ position: [10, 12, 10], flicker: true, attach: null });
 		expect(lights[1]).toMatchObject({ attach: 0, nightOnly: true });
 	});
@@ -1945,13 +2094,17 @@ describe('createAtmosphereRuntime: свет', () => {
 В `src/sdk/schema.test.ts`: тест «поля этапа 3 по-прежнему отвергаются» (и дубль с `particles` из этапа 2) заменить на один тест с неизвестным полем `weather: []`; добавить:
 
 ```ts
-	test('particles и lights принимаются, мусор — понятная ошибка', () => {
-		const d = defineDiorama({ ...minimal(), particles: [snow()], lights: [pointLight({ at: [1, 1] })] });
-		expect(d.particles).toHaveLength(1);
-		expect(d.lights).toHaveLength(1);
-		const bad = { ...minimal(), particles: [{ smoke: 1 }] } as unknown as DioramaInput;
-		expect(() => defineDiorama(bad)).toThrow('particles: ожидается');
+test('particles и lights принимаются, мусор — понятная ошибка', () => {
+	const d = defineDiorama({
+		...minimal(),
+		particles: [snow()],
+		lights: [pointLight({ at: [1, 1] })],
 	});
+	expect(d.particles).toHaveLength(1);
+	expect(d.lights).toHaveLength(1);
+	const bad = { ...minimal(), particles: [{ smoke: 1 }] } as unknown as DioramaInput;
+	expect(() => defineDiorama(bad)).toThrow('particles: ожидается');
+});
 ```
 
 (импорт `snow`, `pointLight` из `./atmosphere/index.ts`.)
@@ -2051,15 +2204,131 @@ const base = {
 };
 
 export const PARTICLE_TEMPLATES: Readonly<Record<ParticlePreset, ParticleTemplate>> = {
-	smoke: { ...base, lifetime: 6, extent: [0.15, 0, 0.15], velocity: [0.15, 0.9, 0.05], jitter: [0.2, 0.2, 0.2], wind: { amp: 0.35, freq: 0.8 }, size: [0.25, 0.9], color: ['#9a9a9a', '#d8d8d8'], rate: 6 },
-	fire: { ...base, lifetime: 0.8, extent: [0.35, 0, 0.35], velocity: [0, 1.6, 0], jitter: [0.3, 0.5, 0.3], wind: { amp: 0.08, freq: 6 }, size: [0.35, 0.05], color: ['#ffd27a', '#ff4a1a'], emissive: 3, rate: 40 },
-	sparks: { ...base, lifetime: 1.5, extent: [0.2, 0, 0.2], velocity: [0, 3, 0], jitter: [1.2, 1, 1.2], gravity: -3, wind: { amp: 0.05, freq: 4 }, size: [0.08, 0.03], color: ['#ffe08a', '#ff7a1a'], emissive: 4, rate: 12 },
-	fireflies: { ...base, lifetime: 8, extent: [0, 0, 0], velocity: [0, 0, 0], jitter: [0.15, 0.05, 0.15], wind: { amp: 0.6, freq: 0.5 }, size: [0.08, 0.08], color: ['#d4ff6a', '#d4ff6a'], emissive: 4, blink: true, groundRelative: true, nightOnly: true, band: [0.5, 3], count: 30 },
-	snow: { ...base, lifetime: 0, fall: 0.9, extent: [0, 0, 0], velocity: [0, -0.9, 0], jitter: [0.1, 0.2, 0.1], wind: { amp: 0.5, freq: 0.7 }, size: [0.12, 0.12], color: ['#ffffff', '#ffffff'], groundCull: true, density: 0.012, intensity: 0.6 },
-	rain: { ...base, lifetime: 0, fall: 9, extent: [0, 0, 0], velocity: [0, -9, 0], jitter: [0.05, 1, 0.05], wind: { amp: 0.05, freq: 1 }, size: [0.05, 0.05], color: ['#9fc4ff', '#9fc4ff'], stretch: 6, groundCull: true, density: 0.02, intensity: 1 },
-	leaves: { ...base, lifetime: 0, fall: 0.7, extent: [0, 0, 0], velocity: [0, -0.7, 0], jitter: [0.2, 0.2, 0.2], wind: { amp: 1.2, freq: 0.9 }, size: [0.18, 0.18], color: ['#d68910', '#a04000'], groundCull: true, density: 0.004, intensity: 1 },
-	mist: { ...base, lifetime: 14, extent: [0, 0, 0], velocity: [0.25, 0, 0.1], jitter: [0.1, 0.02, 0.1], wind: { amp: 0.3, freq: 0.2 }, size: [1.6, 2.4], color: ['#e8eef5', '#e8eef5'], opacity: 0.35, groundRelative: true, band: [0, 2], density: 0.006, intensity: 1 },
-	dust: { ...base, lifetime: 10, extent: [0, 0, 0], velocity: [0.1, 0.05, 0.05], jitter: [0.1, 0.1, 0.1], wind: { amp: 0.4, freq: 0.3 }, size: [0.06, 0.06], color: ['#e8dcc0', '#e8dcc0'], emissive: 0.3, groundRelative: true, band: [0.3, 2.5], density: 0.01, intensity: 1 },
+	smoke: {
+		...base,
+		lifetime: 6,
+		extent: [0.15, 0, 0.15],
+		velocity: [0.15, 0.9, 0.05],
+		jitter: [0.2, 0.2, 0.2],
+		wind: { amp: 0.35, freq: 0.8 },
+		size: [0.25, 0.9],
+		color: ['#9a9a9a', '#d8d8d8'],
+		rate: 6,
+	},
+	fire: {
+		...base,
+		lifetime: 0.8,
+		extent: [0.35, 0, 0.35],
+		velocity: [0, 1.6, 0],
+		jitter: [0.3, 0.5, 0.3],
+		wind: { amp: 0.08, freq: 6 },
+		size: [0.35, 0.05],
+		color: ['#ffd27a', '#ff4a1a'],
+		emissive: 3,
+		rate: 40,
+	},
+	sparks: {
+		...base,
+		lifetime: 1.5,
+		extent: [0.2, 0, 0.2],
+		velocity: [0, 3, 0],
+		jitter: [1.2, 1, 1.2],
+		gravity: -3,
+		wind: { amp: 0.05, freq: 4 },
+		size: [0.08, 0.03],
+		color: ['#ffe08a', '#ff7a1a'],
+		emissive: 4,
+		rate: 12,
+	},
+	fireflies: {
+		...base,
+		lifetime: 8,
+		extent: [0, 0, 0],
+		velocity: [0, 0, 0],
+		jitter: [0.15, 0.05, 0.15],
+		wind: { amp: 0.6, freq: 0.5 },
+		size: [0.08, 0.08],
+		color: ['#d4ff6a', '#d4ff6a'],
+		emissive: 4,
+		blink: true,
+		groundRelative: true,
+		nightOnly: true,
+		band: [0.5, 3],
+		count: 30,
+	},
+	snow: {
+		...base,
+		lifetime: 0,
+		fall: 0.9,
+		extent: [0, 0, 0],
+		velocity: [0, -0.9, 0],
+		jitter: [0.1, 0.2, 0.1],
+		wind: { amp: 0.5, freq: 0.7 },
+		size: [0.12, 0.12],
+		color: ['#ffffff', '#ffffff'],
+		groundCull: true,
+		density: 0.012,
+		intensity: 0.6,
+	},
+	rain: {
+		...base,
+		lifetime: 0,
+		fall: 9,
+		extent: [0, 0, 0],
+		velocity: [0, -9, 0],
+		jitter: [0.05, 1, 0.05],
+		wind: { amp: 0.05, freq: 1 },
+		size: [0.05, 0.05],
+		color: ['#9fc4ff', '#9fc4ff'],
+		stretch: 6,
+		groundCull: true,
+		density: 0.02,
+		intensity: 1,
+	},
+	leaves: {
+		...base,
+		lifetime: 0,
+		fall: 0.7,
+		extent: [0, 0, 0],
+		velocity: [0, -0.7, 0],
+		jitter: [0.2, 0.2, 0.2],
+		wind: { amp: 1.2, freq: 0.9 },
+		size: [0.18, 0.18],
+		color: ['#d68910', '#a04000'],
+		groundCull: true,
+		density: 0.004,
+		intensity: 1,
+	},
+	mist: {
+		...base,
+		lifetime: 14,
+		extent: [0, 0, 0],
+		velocity: [0.25, 0, 0.1],
+		jitter: [0.1, 0.02, 0.1],
+		wind: { amp: 0.3, freq: 0.2 },
+		size: [1.6, 2.4],
+		color: ['#e8eef5', '#e8eef5'],
+		opacity: 0.35,
+		groundRelative: true,
+		band: [0, 2],
+		density: 0.006,
+		intensity: 1,
+	},
+	dust: {
+		...base,
+		lifetime: 10,
+		extent: [0, 0, 0],
+		velocity: [0.1, 0.05, 0.05],
+		jitter: [0.1, 0.1, 0.1],
+		wind: { amp: 0.4, freq: 0.3 },
+		size: [0.06, 0.06],
+		color: ['#e8dcc0', '#e8dcc0'],
+		emissive: 0.3,
+		groundRelative: true,
+		band: [0.3, 2.5],
+		density: 0.01,
+		intensity: 1,
+	},
 };
 
 export function isParticleDef(value: unknown): value is ParticleDef {
@@ -2073,14 +2342,16 @@ export function isParticleDef(value: unknown): value is ParticleDef {
 }
 
 function checkColor(name: string, color: string | undefined): void {
-	if (color !== undefined && !HEX_COLOR.test(color)) throw new Error(`${name}: color — ожидается #rrggbb`);
+	if (color !== undefined && !HEX_COLOR.test(color))
+		throw new Error(`${name}: color — ожидается #rrggbb`);
 }
 
 function point(preset: PointPreset, o: PointEmitterOptions): ParticleDef {
 	if ((o.at === undefined) === (o.attachTo === undefined)) {
 		throw new Error(`${preset}: нужно ровно одно из at или attachTo`);
 	}
-	if (o.rate !== undefined && !(o.rate > 0 && o.rate <= 500)) throw new Error(`${preset}: rate — от 0 до 500 частиц/с`);
+	if (o.rate !== undefined && !(o.rate > 0 && o.rate <= 500))
+		throw new Error(`${preset}: rate — от 0 до 500 частиц/с`);
 	checkColor(preset, o.color);
 	return { kind: 'particles', preset, point: { ...o } };
 }
@@ -2088,7 +2359,8 @@ function point(preset: PointPreset, o: PointEmitterOptions): ParticleDef {
 function area(preset: AreaPreset, o: AreaEmitterOptions): ParticleDef {
 	if (o.area !== undefined) {
 		const [x0, z0, x1, z1] = o.area;
-		if (!(x1 > x0 && z1 > z0)) throw new Error(`${preset}: area — [x0, z0, x1, z1] с x1 > x0, z1 > z0`);
+		if (!(x1 > x0 && z1 > z0))
+			throw new Error(`${preset}: area — [x0, z0, x1, z1] с x1 > x0, z1 > z0`);
 	}
 	if (o.count !== undefined && !(Number.isInteger(o.count) && o.count >= 1 && o.count <= 5000)) {
 		throw new Error(`${preset}: count — целое 1..5000`);
@@ -2096,7 +2368,8 @@ function area(preset: AreaPreset, o: AreaEmitterOptions): ParticleDef {
 	if (o.intensity !== undefined && !(o.intensity > 0 && o.intensity <= 2)) {
 		throw new Error(`${preset}: intensity — от 0 до 2`);
 	}
-	if (o.height !== undefined && !(o.height > 0)) throw new Error(`${preset}: height должна быть > 0`);
+	if (o.height !== undefined && !(o.height > 0))
+		throw new Error(`${preset}: height должна быть > 0`);
 	checkColor(preset, o.color);
 	return { kind: 'particles', preset, area: { ...o } };
 }
@@ -2137,11 +2410,16 @@ export interface PointLightOptions {
 
 export interface LightDef {
 	readonly kind: 'light';
-	readonly options: Readonly<Required<Omit<PointLightOptions, 'at' | 'attachTo'>> & Pick<PointLightOptions, 'at' | 'attachTo'>>;
+	readonly options: Readonly<
+		Required<Omit<PointLightOptions, 'at' | 'attachTo'>> &
+			Pick<PointLightOptions, 'at' | 'attachTo'>
+	>;
 }
 
 export function isLightDef(value: unknown): value is LightDef {
-	return typeof value === 'object' && value !== null && (value as { kind?: unknown }).kind === 'light';
+	return (
+		typeof value === 'object' && value !== null && (value as { kind?: unknown }).kind === 'light'
+	);
 }
 
 /** Точечный источник света без теней. */
@@ -2174,7 +2452,13 @@ export function pointLight(o: PointLightOptions): LightDef {
 - [ ] **Step 6: `src/sdk/atmosphere/runtime.ts`**
 
 ```ts
-import type { AtmosphereContext, AtmosphereSpec, EmitterSpec, LightSpec, Vec3 } from '../../engine/types.ts';
+import type {
+	AtmosphereContext,
+	AtmosphereSpec,
+	EmitterSpec,
+	LightSpec,
+	Vec3,
+} from '../../engine/types.ts';
 import { type Point, resolvePoint } from '../entities/types.ts';
 import type { LightDef } from './lights.ts';
 import { type Area, type ParticleDef, PARTICLE_TEMPLATES } from './particles.ts';
@@ -2204,7 +2488,9 @@ function attachIndex(id: string, ids: readonly string[]): number {
 	if (exact >= 0) return exact;
 	const many = ids.filter((e) => e.startsWith(`${id}[`));
 	if (many.length > 0) {
-		throw new Error(`attachTo "${id}": у сущности несколько экземпляров — укажи ${id}[0]…${id}[${many.length - 1}]`);
+		throw new Error(
+			`attachTo "${id}": у сущности несколько экземпляров — укажи ${id}[0]…${id}[${many.length - 1}]`,
+		);
 	}
 	throw new Error(`attachTo: неизвестная сущность "${id}". Есть: ${ids.join(', ') || '(нет)'}`);
 }
@@ -2214,14 +2500,21 @@ function place(
 	attachTo: string | undefined,
 	ctx: AtmosphereContext,
 ): { origin: Vec3; attach: number | null } {
-	if (attachTo !== undefined) return { origin: [0, 0, 0], attach: attachIndex(attachTo, ctx.entityIds) };
+	if (attachTo !== undefined)
+		return { origin: [0, 0, 0], attach: attachIndex(attachTo, ctx.entityIds) };
 	const resolved = resolvePoint(at as Point, { groundAt: ctx.groundAt, anchor: anchorLookup(ctx) });
 	return { origin: resolved.position, attach: null };
 }
 
-const emitterSeed = (seed: number, index: number): number => ((seed * 31 + index * 7919) >>> 0) % 100_000;
+const emitterSeed = (seed: number, index: number): number =>
+	((seed * 31 + index * 7919) >>> 0) % 100_000;
 
-function emitter(def: ParticleDef, index: number, src: Source, ctx: AtmosphereContext): EmitterSpec {
+function emitter(
+	def: ParticleDef,
+	index: number,
+	src: Source,
+	ctx: AtmosphereContext,
+): EmitterSpec {
 	const t = PARTICLE_TEMPLATES[def.preset];
 	const color: [string, string] = [t.color[0], t.color[1]];
 	const common = {
@@ -2262,7 +2555,9 @@ function emitter(def: ParticleDef, index: number, src: Source, ctx: AtmosphereCo
 	const [x0, z0, x1, z1]: Area = o.area ?? [0, 0, src.size[0], src.size[2]];
 	const cells = (x1 - x0) * (z1 - z0);
 	const count =
-		o.count ?? t.count ?? Math.max(1, Math.round(cells * (t.density ?? 0) * (o.intensity ?? t.intensity ?? 1)));
+		o.count ??
+		t.count ??
+		Math.max(1, Math.round(cells * (t.density ?? 0) * (o.intensity ?? t.intensity ?? 1)));
 	const top = src.size[1];
 	let lifetime = t.lifetime;
 	let y = 0;
@@ -2293,10 +2588,14 @@ function emitter(def: ParticleDef, index: number, src: Source, ctx: AtmosphereCo
 /** Разворачивает частицы и свет диорамы в данные для движка. Ошибки называют эмиттер/источник. */
 export function createAtmosphereRuntime(src: Source, ctx: AtmosphereContext): AtmosphereSpec {
 	if (src.particles.length > ATMOSPHERE_LIMITS.emitters) {
-		throw new Error(`слишком много эмиттеров частиц: ${src.particles.length} (максимум ${ATMOSPHERE_LIMITS.emitters})`);
+		throw new Error(
+			`слишком много эмиттеров частиц: ${src.particles.length} (максимум ${ATMOSPHERE_LIMITS.emitters})`,
+		);
 	}
 	if (src.lights.length > ATMOSPHERE_LIMITS.lights) {
-		throw new Error(`слишком много источников света: ${src.lights.length} (максимум ${ATMOSPHERE_LIMITS.lights})`);
+		throw new Error(
+			`слишком много источников света: ${src.lights.length} (максимум ${ATMOSPHERE_LIMITS.lights})`,
+		);
 	}
 	const emitters = src.particles.map((def, i) => {
 		try {
@@ -2403,11 +2702,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 7: Префабы `lantern`, `campfire`, якорь `chimney`
 
 **Files:**
+
 - Create: `src/sdk/prefabs/lantern.ts`, `src/sdk/prefabs/campfire.ts`
 - Modify: `src/sdk/prefabs/house.ts`, `src/sdk/prefabs/index.ts`
 - Test: `src/sdk/prefabs/atmosphere-prefabs.test.ts`
 
 **Interfaces:**
+
 - Consumes: `model()` (этап 2).
 - Produces: `lantern(o?: { post?: string; glow?: string }): Model` (якорь `light`), `campfire(): Model` (якорь `fire`), у `house` — якорь `chimney` над трубой.
 
@@ -2489,7 +2790,16 @@ export function campfire(): Model {
 			anchors: { fire: [2.5, 1, 2.5] },
 		},
 		(m) => {
-			for (const [x, z] of [[0, 2], [4, 2], [2, 0], [2, 4], [1, 1], [3, 1], [1, 3], [3, 3]] as const) {
+			for (const [x, z] of [
+				[0, 2],
+				[4, 2],
+				[2, 0],
+				[2, 4],
+				[1, 1],
+				[3, 1],
+				[1, 3],
+				[3, 3],
+			] as const) {
 				m.set([x, 0, z], 'stone');
 			}
 			m.box([1, 0, 2], [3, 0, 2], 'log');
@@ -2527,14 +2837,17 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ```
 
 ---
+
 ### Task 8: Движок частиц
 
 **Files:**
+
 - Create: `src/engine/particles/math.ts`, `src/engine/particles/layer.ts`
 - Modify: `src/engine/voxel/heightmap.ts`, `src/engine/entities/layer.ts`, `src/engine/index.ts`, `src/lib/components/Viewer.svelte`
 - Test: `src/engine/particles/math.test.ts`, `src/engine/voxel/heightmap.test.ts`
 
 **Interfaces:**
+
 - Consumes: `EmitterSpec`, `AtmosphereFactory`, `AtmosphereContext` (Task 6), `AtmosphereUniforms` (Task 2), `stage.preset.particles` (Task 4), `createAtmosphereRuntime` из `#sdk` (Task 6).
 - Produces:
   - `Heightmap` + `columns: Int16Array; width: number; depth: number`.
@@ -2600,9 +2913,13 @@ describe('путь и земля', () => {
 			position: [1, 7, 3],
 			visible: true,
 		});
-		expect(applyGround({ groundRelative: false, groundCull: true }, [1, 4, 3], 5).visible).toBe(false);
+		expect(applyGround({ groundRelative: false, groundCull: true }, [1, 4, 3], 5).visible).toBe(
+			false,
+		);
 		// пустая колонка (вода/обрыв): земля 0 — снег долетает до 0
-		expect(applyGround({ groundRelative: false, groundCull: true }, [1, 0.5, 3], 0).visible).toBe(true);
+		expect(applyGround({ groundRelative: false, groundCull: true }, [1, 0.5, 3], 0).visible).toBe(
+			true,
+		);
 	});
 
 	test('instanceCount по плотности качества, минимум 1', () => {
@@ -2637,10 +2954,10 @@ Expected: FAIL.
 В `src/engine/voxel/heightmap.ts`: интерфейс `Heightmap` + поля
 
 ```ts
-	/** Высота земли по колонкам (x + z·width). */
-	columns: Int16Array;
-	width: number;
-	depth: number;
+/** Высота земли по колонкам (x + z·width). */
+columns: Int16Array;
+width: number;
+depth: number;
 ```
 
 и в возвращаемом объекте `columns: tops, width: sx, depth: sz,`.
@@ -2666,7 +2983,12 @@ export interface ParticleAge {
 }
 
 /** Частица i из count появляется со сдвигом lifetime / count и перерождается каждые lifetime секунд. */
-export function particleAge(t: number, index: number, count: number, lifetime: number): ParticleAge {
+export function particleAge(
+	t: number,
+	index: number,
+	count: number,
+	lifetime: number,
+): ParticleAge {
 	const local = t - (index * lifetime) / count;
 	const cycle = Math.floor(local / lifetime);
 	const age = local - cycle * lifetime;
@@ -2674,18 +2996,34 @@ export function particleAge(t: number, index: number, count: number, lifetime: n
 }
 
 /** Размер по кривой жизни: плавное появление и исчезновение (без прозрачности). */
-export function particleScale(size: readonly [number, number], k: number, visibility: number): number {
+export function particleScale(
+	size: readonly [number, number],
+	k: number,
+	visibility: number,
+): number {
 	const s = size[0] + (size[1] - size[0]) * k;
 	return s * smoothstep(0, 0.05, k) * (1 - smoothstep(0.85, 1, k)) * visibility;
 }
 
-export type EmitterMotion = Pick<EmitterSpec, 'extent' | 'velocity' | 'jitter' | 'gravity' | 'wind'>;
+export type EmitterMotion = Pick<
+	EmitterSpec,
+	'extent' | 'velocity' | 'jitter' | 'gravity' | 'wind'
+>;
 
 /** Положение без учёта земли; r1, r2 — случайные векторы частицы в [0, 1). */
-export function particlePath(e: EmitterMotion, origin: Vec3, age: number, r1: Vec3, r2: Vec3): Vec3 {
+export function particlePath(
+	e: EmitterMotion,
+	origin: Vec3,
+	age: number,
+	r1: Vec3,
+	r2: Vec3,
+): Vec3 {
 	const p: Vec3 = [0, 0, 0];
 	for (let i = 0; i < 3; i++) {
-		p[i] = origin[i] + (r1[i] * 2 - 1) * e.extent[i] + (e.velocity[i] + (r2[i] * 2 - 1) * e.jitter[i]) * age;
+		p[i] =
+			origin[i] +
+			(r1[i] * 2 - 1) * e.extent[i] +
+			(e.velocity[i] + (r2[i] * 2 - 1) * e.jitter[i]) * age;
 	}
 	p[1] += 0.5 * e.gravity * age * age;
 	p[0] += Math.sin(age * e.wind.freq + r1[0] * TAU) * e.wind.amp;
@@ -2772,7 +3110,11 @@ export class ParticleLayer {
 	private readonly geometry = new BoxGeometry(1, 1, 1);
 	private readonly ground: DataTexture;
 
-	constructor(specs: EmitterSpec[], field: GroundField, private readonly u: AtmosphereUniforms) {
+	constructor(
+		specs: EmitterSpec[],
+		field: GroundField,
+		private readonly u: AtmosphereUniforms,
+	) {
 		const data = Float32Array.from(field.columns);
 		this.ground = new DataTexture(data, field.width, field.depth, RedFormat, FloatType);
 		this.ground.needsUpdate = true;
@@ -2795,8 +3137,22 @@ export class ParticleLayer {
 		const r1 = vec3(hash(s), hash(s.add(1.1)), hash(s.add(2.3)));
 		const r2 = vec3(hash(s.add(3.7)), hash(s.add(4.9)), hash(s.add(6.1)));
 		const path = origin
-			.add(r1.mul(2).sub(1).mul(vec3(...e.extent)))
-			.add(vec3(...e.velocity).add(r2.mul(2).sub(1).mul(vec3(...e.jitter))).mul(age))
+			.add(
+				r1
+					.mul(2)
+					.sub(1)
+					.mul(vec3(...e.extent)),
+			)
+			.add(
+				vec3(...e.velocity)
+					.add(
+						r2
+							.mul(2)
+							.sub(1)
+							.mul(vec3(...e.jitter)),
+					)
+					.mul(age),
+			)
 			.add(
 				vec3(
 					sin(age.mul(e.wind.freq).add(r1.x.mul(TAU))).mul(e.wind.amp),
@@ -2814,12 +3170,18 @@ export class ParticleLayer {
 			.mul(oneMinus(smoothstep(0.85, 1, k)))
 			.mul(visibility);
 		if (e.groundCull) scale = scale.mul(step(groundY, position.y));
-		material.positionNode = positionLocal.mul(vec3(scale, scale.mul(e.stretch), scale)).add(position);
+		material.positionNode = positionLocal
+			.mul(vec3(scale, scale.mul(e.stretch), scale))
+			.add(position);
 
 		const tint = mix(color(e.color[0]), color(e.color[1]), k);
 		material.colorNode = tint;
 		if (e.emissive > 0) {
-			const blink = e.blink ? sin(this.u.time.mul(3).add(r1.y.mul(TAU))).mul(0.5).add(0.5) : float(1);
+			const blink = e.blink
+				? sin(this.u.time.mul(3).add(r1.y.mul(TAU)))
+						.mul(0.5)
+						.add(0.5)
+				: float(1);
 			material.emissiveNode = tint.mul(e.emissive).mul(blink);
 		}
 		if (e.opacity < 1) {
@@ -2853,7 +3215,12 @@ export class ParticleLayer {
 			let visible = spec.nightOnly ? night : 1;
 			if (spec.attach !== null) {
 				const p = positionOf(spec.attach);
-				if (p) item.origin.value.set(p[0] + spec.offset[0], p[1] + spec.offset[1], p[2] + spec.offset[2]);
+				if (p)
+					item.origin.value.set(
+						p[0] + spec.offset[0],
+						p[1] + spec.offset[1],
+						p[2] + spec.offset[2],
+					);
 				else visible = 0;
 			}
 			item.visibility.value = visible;
@@ -2874,6 +3241,7 @@ export class ParticleLayer {
 - [ ] **Step 7: EntityLayer — id и позиции**
 
 В `src/engine/entities/layer.ts`:
+
 - `LiveInstance` + `position: Vec3 | null` (инициализировать `null`);
 - в `update` после успешной раскладки позы: `item.position = [pose.position[0], pose.position[1], pose.position[2]];`
 - методы:
@@ -2892,40 +3260,41 @@ export class ParticleLayer {
 - [ ] **Step 8: Движок**
 
 `src/engine/index.ts`:
+
 - импорты: `ParticleLayer, type GroundField` из `./particles/layer.ts`; тип `AtmosphereFactory` из `./types.ts`; экспорт типов `AtmosphereFactory, AtmosphereSpec, EmitterSpec, LightSpec`;
 - `MountOptions` + `atmosphere?: AtmosphereFactory; particles?: boolean;`
 - состояние:
 
 ```ts
-	let atmosphereFactory = options.atmosphere;
-	let field: GroundField | null = null;
-	let particles: ParticleLayer | null = null;
-	let particlesEnabled = options.particles ?? true;
-	const positionOf = (index: number) => layer?.positionOf(index) ?? null;
+let atmosphereFactory = options.atmosphere;
+let field: GroundField | null = null;
+let particles: ParticleLayer | null = null;
+let particlesEnabled = options.particles ?? true;
+const positionOf = (index: number) => layer?.positionOf(index) ?? null;
 ```
 
 - в `loadWorld`: `const heightmap = buildHeightmap(world, palette); const context: WorldContext = { anchors, groundAt: heightmap.groundAt };` и рядом с `worldContext = context;` — `field = heightmap;` (до `rebuildEntities()`)
 - новая функция и вызов в конце `rebuildEntities` (перед `redrawIfIdle()`):
 
 ```ts
-	const rebuildAtmosphere = (): void => {
-		particles?.dispose();
-		particles = null;
-		if (disposed || !atmosphereFactory || !worldContext || !field) return;
-		try {
-			const spec = atmosphereFactory({
-				...worldContext,
-				size: config.size,
-				entityIds: layer?.ids ?? [],
-			});
-			particles = new ParticleLayer(spec.emitters, field, uniforms);
-			particles.setDensity(stage.preset.particles);
-			particles.setEnabled(particlesEnabled);
-			stage.scene.add(particles.group);
-		} catch (error) {
-			console.error('[diorama] не удалось создать атмосферу:', error);
-		}
-	};
+const rebuildAtmosphere = (): void => {
+	particles?.dispose();
+	particles = null;
+	if (disposed || !atmosphereFactory || !worldContext || !field) return;
+	try {
+		const spec = atmosphereFactory({
+			...worldContext,
+			size: config.size,
+			entityIds: layer?.ids ?? [],
+		});
+		particles = new ParticleLayer(spec.emitters, field, uniforms);
+		particles.setDensity(stage.preset.particles);
+		particles.setEnabled(particlesEnabled);
+		stage.scene.add(particles.group);
+	} catch (error) {
+		console.error('[diorama] не удалось создать атмосферу:', error);
+	}
+};
 ```
 
 - `frame()`: после `layer?.update(animTime);` — `particles?.update(positionOf, uniforms.night.value);`
@@ -2956,10 +3325,10 @@ export class ParticleLayer {
 `src/lib/components/Viewer.svelte`:
 
 ```ts
-	async function atmosphereFor(diorama: Diorama): Promise<AtmosphereFactory> {
-		const { createAtmosphereRuntime } = await import('#sdk');
-		return (ctx) => createAtmosphereRuntime(diorama, ctx);
-	}
+async function atmosphereFor(diorama: Diorama): Promise<AtmosphereFactory> {
+	const { createAtmosphereRuntime } = await import('#sdk');
+	return (ctx) => createAtmosphereRuntime(diorama, ctx);
+}
 ```
 
 (импорт типа `AtmosphereFactory` из `#engine`); в `mountDiorama(...)` добавить `atmosphere: await atmosphereFor(diorama),`; в `reload()` — `controller.reloadWorld(worldUrl(true), await entitiesFor(diorama), await atmosphereFor(diorama))`.
@@ -2986,11 +3355,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 9: Точечный свет в движке
 
 **Files:**
+
 - Create: `src/engine/light-math.ts`, `src/engine/lights.ts`
 - Modify: `src/engine/index.ts`
 - Test: `src/engine/light-math.test.ts`
 
 **Interfaces:**
+
 - Consumes: `LightSpec`, `AtmosphereFactory` (Task 6), фабрика атмосферы и `positionOf` (Task 8).
 - Produces: `flickerFactor(t, seed): number` (в [0.75, 1.25]), `lightIntensity(spec, t, night): number`, `class LightLayer { group; constructor(specs); update(t, night, positionOf); dispose() }`.
 
@@ -3038,7 +3409,9 @@ import type { LightSpec } from './types.ts';
 /** Детерминированное мерцание огня: 1 ± 0.25. */
 export function flickerFactor(t: number, seed: number): number {
 	const n =
-		0.5 * Math.sin(t * 7.3 + seed) + 0.3 * Math.sin(t * 13.1 + seed * 2.1) + 0.2 * Math.sin(t * 23.7 + seed * 3.7);
+		0.5 * Math.sin(t * 7.3 + seed) +
+		0.3 * Math.sin(t * 13.1 + seed * 2.1) +
+		0.2 * Math.sin(t * 23.7 + seed * 3.7);
 	return 1 + 0.25 * n;
 }
 
@@ -3047,7 +3420,9 @@ export function lightIntensity(
 	t: number,
 	night: number,
 ): number {
-	return spec.intensity * (spec.flicker ? flickerFactor(t, spec.seed) : 1) * (spec.nightOnly ? night : 1);
+	return (
+		spec.intensity * (spec.flicker ? flickerFactor(t, spec.seed) : 1) * (spec.nightOnly ? night : 1)
+	);
 }
 ```
 
@@ -3083,7 +3458,8 @@ export class LightLayer {
 			let intensity = lightIntensity(spec, t, night);
 			if (spec.attach !== null) {
 				const p = positionOf(spec.attach);
-				if (p) light.position.set(p[0] + spec.offset[0], p[1] + spec.offset[1], p[2] + spec.offset[2]);
+				if (p)
+					light.position.set(p[0] + spec.offset[0], p[1] + spec.offset[1], p[2] + spec.offset[2]);
 				else intensity = 0;
 			}
 			light.intensity = intensity;
@@ -3126,11 +3502,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 10: Меню настроек, телефоны, reduced motion
 
 **Files:**
+
 - Create: `src/lib/client/settings.ts`, `src/lib/components/SettingsPanel.svelte`
 - Modify: `src/engine/render/stage.ts`, `src/engine/index.ts`, `src/lib/components/Viewer.svelte`, `src/app.d.ts`
 - Test: `src/lib/client/settings.test.ts`
 
 **Interfaces:**
+
 - Consumes: контроллер `setHour/getHour/setTimeSpeed/getTimeSpeed/setSky/getSky/setQuality/getQuality/setParticles` (Tasks 2–4, 8); `SceneConfig.time/sky/camera.autoRotate`.
 - Produces:
   - `stage.setAutoRotate(on)`; контроллер `setAutoRotate(on)`.
@@ -3148,13 +3526,23 @@ import { formatHour, parseSettings, resolveSettings, serializeSettings } from '.
 
 describe('parseSettings', () => {
 	test('мусор и старые форматы — пустые настройки без исключения', () => {
-		for (const raw of [null, '', 'not json', '42', '[]', '{"quality":"ultra"}', '{"particles":"yes"}']) {
+		for (const raw of [
+			null,
+			'',
+			'not json',
+			'42',
+			'[]',
+			'{"quality":"ultra"}',
+			'{"particles":"yes"}',
+		]) {
 			expect(parseSettings(raw)).toEqual({});
 		}
 	});
 
 	test('валидные поля читаются, лишние игнорируются', () => {
-		expect(parseSettings('{"quality":"low","particles":false,"autoRotate":true,"speed":2}')).toEqual({
+		expect(
+			parseSettings('{"quality":"low","particles":false,"autoRotate":true,"speed":2}'),
+		).toEqual({
 			quality: 'low',
 			particles: false,
 			autoRotate: true,
@@ -3179,7 +3567,9 @@ describe('resolveSettings', () => {
 
 	test('reduced motion выключает автоповорот, если зритель не включал', () => {
 		expect(resolveSettings({}, { autoRotate: true, reducedMotion: true }).autoRotate).toBe(false);
-		expect(resolveSettings({ autoRotate: true }, { autoRotate: true, reducedMotion: true }).autoRotate).toBe(true);
+		expect(
+			resolveSettings({ autoRotate: true }, { autoRotate: true, reducedMotion: true }).autoRotate,
+		).toBe(true);
 	});
 });
 
@@ -3223,7 +3613,8 @@ export function parseSettings(raw: string | null): Partial<ViewerSettings> {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
 	const v = value as Record<string, unknown>;
 	const out: Partial<ViewerSettings> = {};
-	if ((QUALITIES as readonly unknown[]).includes(v.quality)) out.quality = v.quality as QualitySetting;
+	if ((QUALITIES as readonly unknown[]).includes(v.quality))
+		out.quality = v.quality as QualitySetting;
 	if (typeof v.particles === 'boolean') out.particles = v.particles;
 	if (typeof v.autoRotate === 'boolean') out.autoRotate = v.autoRotate;
 	return out;
@@ -3263,8 +3654,16 @@ export const SPEED_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
 export const SKY_OPTIONS: ReadonlyArray<{ value: SkyKind; label: string; swatch: string }> = [
 	{ value: 'gradient', label: 'Градиент', swatch: 'linear-gradient(#3d7bd9, #bcd8f5)' },
 	{ value: 'solid', label: 'Сплошной', swatch: '#bcd8f5' },
-	{ value: 'realistic', label: 'Реалистичное', swatch: 'radial-gradient(circle at 70% 30%, #fff6d0 8%, #7fb2ec 30%, #2c5fa8)' },
-	{ value: 'stylized', label: 'Стилизованное', swatch: 'radial-gradient(circle at 30% 30%, #ffffff 6%, #1b2747 10%, #05070f)' },
+	{
+		value: 'realistic',
+		label: 'Реалистичное',
+		swatch: 'radial-gradient(circle at 70% 30%, #fff6d0 8%, #7fb2ec 30%, #2c5fa8)',
+	},
+	{
+		value: 'stylized',
+		label: 'Стилизованное',
+		swatch: 'radial-gradient(circle at 30% 30%, #ffffff 6%, #1b2747 10%, #05070f)',
+	},
 ];
 
 export const QUALITY_OPTIONS: ReadonlyArray<{ value: QualitySetting; label: string }> = [
@@ -3496,121 +3895,124 @@ Expected: PASS.
 - [ ] **Step 7: Вьюер**
 
 `src/lib/components/Viewer.svelte`:
+
 - импорты: `untrack` из `svelte`; `SettingsPanel`, `parseSettings`, `resolveSettings`, `serializeSettings`, `SETTINGS_KEY`, `type ViewerSettings` из `#lib/client/settings.ts`; типы `QualityLevel, QualitySetting, SkyKind` из `#engine`;
 - состояние:
 
 ```ts
-	let menuOpen = $state(false);
-	// Начальные значения из диорамы выставляются в onMount (пропсы здесь не захватываем).
-	let hour = $state(13);
-	let speed = $state(0);
-	let skyKind = $state<SkyKind>('gradient');
-	let settings = $state<ViewerSettings>({ quality: 'auto', particles: true, autoRotate: false });
-	let effectiveQuality = $state<QualityLevel>('high');
-	let dragging = false;
+let menuOpen = $state(false);
+// Начальные значения из диорамы выставляются в onMount (пропсы здесь не захватываем).
+let hour = $state(13);
+let speed = $state(0);
+let skyKind = $state<SkyKind>('gradient');
+let settings = $state<ViewerSettings>({ quality: 'auto', particles: true, autoRotate: false });
+let effectiveQuality = $state<QualityLevel>('high');
+let dragging = false;
 ```
 
 - в `onMount` до монтирования:
 
 ```ts
-		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		hour = scene.time.start;
-		speed = scene.time.speed;
-		skyKind = scene.sky.kind;
-		settings = resolveSettings(parseSettings(localStorage.getItem(SETTINGS_KEY)), {
-			autoRotate: scene.camera.autoRotate,
-			reducedMotion,
-		});
-		if (reducedMotion) speed = 0;
-		const config: SceneConfig = capture
-			? { ...scene, camera: { ...scene.camera, autoRotate: false } }
-			: {
-					...scene,
-					time: { ...scene.time, speed },
-					camera: { ...scene.camera, autoRotate: settings.autoRotate },
-				};
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+hour = scene.time.start;
+speed = scene.time.speed;
+skyKind = scene.sky.kind;
+settings = resolveSettings(parseSettings(localStorage.getItem(SETTINGS_KEY)), {
+	autoRotate: scene.camera.autoRotate,
+	reducedMotion,
+});
+if (reducedMotion) speed = 0;
+const config: SceneConfig = capture
+	? { ...scene, camera: { ...scene.camera, autoRotate: false } }
+	: {
+			...scene,
+			time: { ...scene.time, speed },
+			camera: { ...scene.camera, autoRotate: settings.autoRotate },
+		};
 ```
 
 - в `mountDiorama(...)` опции `quality: settings.quality, particles: settings.particles`;
 - после `controller = ctl;`:
 
 ```ts
-				effectiveQuality = ctl.getQuality().effective;
-				const poll = setInterval(() => {
-					if (!dragging) hour = ctl.getHour();
-					effectiveQuality = ctl.getQuality().effective;
-				}, 200);
-				cleanups.push(() => clearInterval(poll));
+effectiveQuality = ctl.getQuality().effective;
+const poll = setInterval(() => {
+	if (!dragging) hour = ctl.getHour();
+	effectiveQuality = ctl.getQuality().effective;
+}, 200);
+cleanups.push(() => clearInterval(poll));
 ```
 
 (завести `const cleanups: Array<() => void> = [];` в `onMount` и вызвать их в возвращаемой функции очистки);
+
 - `$effect` из Task 2/3 заменить на:
 
 ```ts
-	$effect(() => {
-		if (!controller) return;
-		controller.setHour(scene.time.start);
-		controller.setTimeSpeed(untrack(() => speed));
-		controller.setSky(scene.sky);
-		skyKind = scene.sky.kind;
-	});
+$effect(() => {
+	if (!controller) return;
+	controller.setHour(scene.time.start);
+	controller.setTimeSpeed(untrack(() => speed));
+	controller.setSky(scene.sky);
+	skyKind = scene.sky.kind;
+});
 ```
 
 (`untrack` из `svelte`: эффект срабатывает от правок диорамы при HMR, а не от выбора скорости в меню — скорость зрителя сохраняется);
+
 - обработчики:
 
 ```ts
-	function persist(next: Partial<ViewerSettings>): void {
-		settings = { ...settings, ...next };
-		localStorage.setItem(SETTINGS_KEY, serializeSettings(settings));
-	}
+function persist(next: Partial<ViewerSettings>): void {
+	settings = { ...settings, ...next };
+	localStorage.setItem(SETTINGS_KEY, serializeSettings(settings));
+}
 
-	const handlers = {
-		onHourInput(h: number) {
-			hour = h;
-			controller?.setHour(h);
-		},
-		onDrag(d: boolean) {
-			dragging = d;
-		},
-		onSpeed(s: number) {
-			speed = s;
-			controller?.setTimeSpeed(s);
-		},
-		onSky(kind: SkyKind) {
-			skyKind = kind;
-			controller?.setSky({ kind, color: kind === 'solid' ? scene.sky.color : undefined });
-		},
-		onQuality(q: QualitySetting) {
-			persist({ quality: q });
-			controller?.setQuality(q);
-		},
-		onParticles(on: boolean) {
-			persist({ particles: on });
-			controller?.setParticles(on);
-		},
-		onAutoRotate(on: boolean) {
-			persist({ autoRotate: on });
-			controller?.setAutoRotate(on);
-		},
-		onReset() {
-			hour = scene.time.start;
-			speed = scene.time.speed;
-			skyKind = scene.sky.kind;
-			controller?.setHour(hour);
-			controller?.setTimeSpeed(speed);
-			controller?.setSky(scene.sky);
-		},
-	};
+const handlers = {
+	onHourInput(h: number) {
+		hour = h;
+		controller?.setHour(h);
+	},
+	onDrag(d: boolean) {
+		dragging = d;
+	},
+	onSpeed(s: number) {
+		speed = s;
+		controller?.setTimeSpeed(s);
+	},
+	onSky(kind: SkyKind) {
+		skyKind = kind;
+		controller?.setSky({ kind, color: kind === 'solid' ? scene.sky.color : undefined });
+	},
+	onQuality(q: QualitySetting) {
+		persist({ quality: q });
+		controller?.setQuality(q);
+	},
+	onParticles(on: boolean) {
+		persist({ particles: on });
+		controller?.setParticles(on);
+	},
+	onAutoRotate(on: boolean) {
+		persist({ autoRotate: on });
+		controller?.setAutoRotate(on);
+	},
+	onReset() {
+		hour = scene.time.start;
+		speed = scene.time.speed;
+		skyKind = scene.sky.kind;
+		controller?.setHour(hour);
+		controller?.setTimeSpeed(speed);
+		controller?.setSky(scene.sky);
+	},
+};
 
-	function onWindowKey(e: KeyboardEvent): void {
-		if (e.key === 'Escape') menuOpen = false;
-	}
+function onWindowKey(e: KeyboardEvent): void {
+	if (e.key === 'Escape') menuOpen = false;
+}
 
-	function onWindowPointer(e: PointerEvent): void {
-		const target = e.target as HTMLElement | null;
-		if (menuOpen && !target?.closest('.panel, .settings-button')) menuOpen = false;
-	}
+function onWindowPointer(e: PointerEvent): void {
+	const target = e.target as HTMLElement | null;
+	if (menuOpen && !target?.closest('.panel, .settings-button')) menuOpen = false;
+}
 ```
 
 - разметка (внутри `{#if !capture}` рядом с верхним HUD):
@@ -3662,6 +4064,7 @@ SITE_ORIGIN=https://example.com bun run build
 ```
 
 Визуально (контроллер, браузер T3):
+
 - кнопка ⚙ справа сверху; панель открывается/закрывается кнопкой, кликом мимо и Esc;
 - ползунок меняет солнце, небо, окна; при скорости 1x бегунок движется сам; после перетаскивания время идёт с нового часа;
 - 4 неба переключаются; «Качество» меняет картинку и подпись «Авто · …»; «Частицы» и «Вращение камеры» работают и переживают перезагрузку страницы;
@@ -3679,14 +4082,17 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ```
 
 ---
+
 ### Task 11: `diorama:check`, контентный и регрессионный тесты
 
 **Files:**
+
 - Create: `src/sdk/atmosphere/check.ts`
 - Modify: `src/sdk/atmosphere/index.ts`, `scripts/diorama-check.ts`, `src/dioramas/content.test.ts`
 - Test: `src/sdk/atmosphere/check.test.ts`
 
 **Interfaces:**
+
 - Consumes: `createAtmosphereRuntime`, `ATMOSPHERE_LIMITS`, фабрики `smoke`, `snow`, `pointLight` (Task 6); `createEntityRuntime` (этап 2); `buildHeightmap`; `BakeResult`; `toSceneConfig` (Task 2).
 - Produces: `interface AtmosphereStats { emitters: number; particles: number; lights: number }`, `checkAtmosphere(d, baked): AtmosphereStats` (бросает ошибки `createAtmosphereRuntime`), `atmosphereWarnings(stats): string[]`.
 
@@ -3716,7 +4122,10 @@ const diorama = (extra: Pick<DioramaInput, 'particles' | 'lights'>) =>
 
 describe('checkAtmosphere', () => {
 	test('считает эмиттеры, частицы и свет', () => {
-		const d = diorama({ particles: [smoke({ at: 'well' }), snow()], lights: [pointLight({ at: 'well' })] });
+		const d = diorama({
+			particles: [smoke({ at: 'well' }), snow()],
+			lights: [pointLight({ at: 'well' })],
+		});
 		const stats = checkAtmosphere(d, bakeDiorama(d));
 		expect(stats.emitters).toBe(2);
 		expect(stats.lights).toBe(1);
@@ -3752,7 +4161,7 @@ describe('atmosphereWarnings', () => {
 В `src/dioramas/content.test.ts`: импорт `checkAtmosphere, toSceneConfig` из `#sdk`; в тест каждой диорамы добавить
 
 ```ts
-		expect(() => checkAtmosphere(diorama, a.result)).not.toThrow();
+expect(() => checkAtmosphere(diorama, a.result)).not.toThrow();
 ```
 
 и новый тест (регрессия «старого» формата времени — Review Focus 1):
@@ -3808,7 +4217,9 @@ export function atmosphereWarnings(stats: AtmosphereStats): string[] {
 		warnings.push(`эмиттеров частиц ${stats.emitters} из ${ATMOSPHERE_LIMITS.emitters}`);
 	}
 	if (stats.particles > ATMOSPHERE_LIMITS.particles * 0.8) {
-		warnings.push(`частиц ${stats.particles} из ${ATMOSPHERE_LIMITS.particles} — на телефонах будет тяжело`);
+		warnings.push(
+			`частиц ${stats.particles} из ${ATMOSPHERE_LIMITS.particles} — на телефонах будет тяжело`,
+		);
 	}
 	if (stats.lights > ATMOSPHERE_LIMITS.lights * 0.8) {
 		warnings.push(`источников света ${stats.lights} из ${ATMOSPHERE_LIMITS.lights}`);
@@ -3824,12 +4235,12 @@ export function atmosphereWarnings(stats: AtmosphereStats): string[] {
 Импорт `atmosphereWarnings, checkAtmosphere` из `#sdk`; после блока `entityStats`:
 
 ```ts
-		const atmosphereStats = checkAtmosphere(diorama, result);
-		if (atmosphereStats.emitters + atmosphereStats.lights > 0) {
-			console.log(
-				`  эмиттеров ${atmosphereStats.emitters} · частиц ${atmosphereStats.particles.toLocaleString('ru-RU')} · света ${atmosphereStats.lights}`,
-			);
-		}
+const atmosphereStats = checkAtmosphere(diorama, result);
+if (atmosphereStats.emitters + atmosphereStats.lights > 0) {
+	console.log(
+		`  эмиттеров ${atmosphereStats.emitters} · частиц ${atmosphereStats.particles.toLocaleString('ru-RU')} · света ${atmosphereStats.lights}`,
+	);
+}
 ```
 
 и в цикл предупреждений: `[...bakeWarnings(stats), ...entityWarnings(entityStats), ...atmosphereWarnings(atmosphereStats)]`.
@@ -3862,10 +4273,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 12: Демо «Зимняя ночь», обновление «Мельницы у реки», скриншоты
 
 **Files:**
+
 - Create: `src/dioramas/winter-night/index.ts`, `static/thumbs/winter-night.webp` (контроллер)
 - Modify: `src/dioramas/river-mill/index.ts`, `static/thumbs/river-mill.webp` (контроллер)
 
 **Interfaces:**
+
 - Consumes: всё SDK этапа 3: `time`/`sky` (Task 2–3), `smoke`, `fire`, `sparks`, `snow`, `mist`, `fireflies`, `pointLight` (Task 6), `prefabs.lantern`, `prefabs.campfire`, якорь `house.chimney` (Task 7); `orbit` (этап 2).
 - Produces: две диорамы, проходящие `diorama:check` и контентный тест.
 
@@ -3969,9 +4382,21 @@ export default defineDiorama({
 		snow({ intensity: 0.6 }),
 	],
 	lights: [
-		pointLight({ at: 'campfire.fire', color: '#ff9a3c', intensity: 6, distance: 14, flicker: true }),
+		pointLight({
+			at: 'campfire.fire',
+			color: '#ff9a3c',
+			intensity: 6,
+			distance: 14,
+			flicker: true,
+		}),
 		...LAMPS.map((l) =>
-			pointLight({ at: `${l.name}.light`, color: '#ffd28a', intensity: 3, distance: 10, onlyAtNight: true }),
+			pointLight({
+				at: `${l.name}.light`,
+				color: '#ffd28a',
+				intensity: 3,
+				distance: 10,
+				onlyAtNight: true,
+			}),
 		),
 	],
 	atmosphere: { time: { start: 21, speed: 0.5 }, sky: 'stylized' },
@@ -4013,6 +4438,7 @@ Expected: `✓ ok` у обеих (предупреждение «нет скри
 - [ ] **Step 5: Визуальное ревью и скриншоты (контроллер, браузер T3)**
 
 По skill `new-diorama`, шаги 4–5, для `/d/winter-night` и `/d/river-mill`:
+
 - «Зимняя ночь»: дым из всех четырёх труб, снег падает и исчезает у земли, костёр с искрами и мерцающим светом, фонари горят; жители ходят вокруг костра, не сквозь него; лёд пруда прозрачный; `setHour(13)` — фонари гаснут, небо дневное.
 - «Мельница у реки»: время идёт (1x), закат → ночь — светлячки над берегом появляются, туман над рекой; небо `realistic` с солнцем у горизонта; ходок и кот как раньше.
 - Скриншоты `?capture` → `static/thumbs/winter-night.webp`, `static/thumbs/river-mill.webp`; проверить через Read. Сделать `?capture` дважды и сравнить кадры (детерминизм частиц и времени).
@@ -4031,9 +4457,11 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 13: Skill, CLAUDE.md, финальная проверка
 
 **Files:**
+
 - Modify: `.claude/skills/new-diorama/SKILL.md`, `CLAUDE.md`
 
 **Interfaces:**
+
 - Consumes: всё публичное API этапа 3.
 - Produces: документация для агента-автора диорам.
 
@@ -4098,7 +4526,7 @@ lights: [
 В чеклист пункта 4 добавить:
 
 ```markdown
-   - атмосфера: дым идёт из труб (не из крыши), снег/дождь исчезают у земли, а не под ней; фонари и костёр светят ночью; частиц не так много, что они закрывают сцену;
+- атмосфера: дым идёт из труб (не из крыши), снег/дождь исчезают у земли, а не под ней; фонари и костёр светят ночью; частиц не так много, что они закрывают сцену;
 ```
 
 Раздел 5, перед пунктом 1:

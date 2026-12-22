@@ -97,11 +97,13 @@ CLAUDE.md, .claude/skills/new-diorama/SKILL.md                                  
 ### Task 1: Каркас проекта (SvelteKit 3 + Bun + Biome)
 
 **Files:**
+
 - Create (из шаблона `sv`): `package.json`, `vite.config.ts`, `tsconfig.json`, `.gitignore`, `.npmrc`, `.vscode/extensions.json`, `src/app.html`, `src/app.d.ts`, `src/lib/index.ts`, `src/lib/assets/favicon.svg`, `src/routes/+layout.svelte`, `src/routes/+page.svelte`, `static/robots.txt`
 - Create: `biome.json`, `src/routes/+layout.ts`
 - Modify: всё перечисленное ниже по шагам
 
 **Interfaces:**
+
 - Produces: скрипты `bun run dev | build | check | check:types | lint | format | test | diorama:new | diorama:check`; алиасы `#lib`, `#lib/*`, `#sdk`, `#engine`.
 
 - [ ] **Step 1: Сгенерировать шаблон во временную папку и перенести в репозиторий**
@@ -265,10 +267,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 2: Детерминированные rng, шум и slug
 
 **Files:**
+
 - Create: `src/sdk/rng.ts`, `src/sdk/noise.ts`, `src/sdk/slug.ts`
 - Test: `src/sdk/rng.test.ts`, `src/sdk/noise.test.ts`, `src/sdk/slug.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `interface Rng { next(): number; float(min, max): number; int(min, max): number; pick<T>(items: readonly T[]): T; chance(p: number): boolean; fork(): Rng }`
   - `createRng(seed: number): Rng`
@@ -527,10 +531,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 3: Общие типы, VoxelWorld и палитра
 
 **Files:**
+
 - Create: `src/engine/types.ts`, `src/engine/voxel/constants.ts`, `src/engine/voxel/world.ts`, `src/engine/voxel/palette.ts`
 - Test: `src/engine/voxel/world.test.ts`, `src/engine/voxel/palette.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `type Vec3 = [number, number, number]`, `type TimeOfDay = 'dawn' | 'day' | 'sunset' | 'night'`, `type BaseStyle = 'none' | 'wood' | 'stone'`, `type MaterialKind = 'solid' | 'water' | 'glass'`
   - `interface Material { color: string /* #rrggbb lowercase */; emissive: number; kind: MaterialKind }`
@@ -743,9 +749,7 @@ export class VoxelWorld {
 	}
 
 	inBounds(x: number, y: number, z: number): boolean {
-		return (
-			x >= 0 && y >= 0 && z >= 0 && x < this.size[0] && y < this.size[1] && z < this.size[2]
-		);
+		return x >= 0 && y >= 0 && z >= 0 && x < this.size[0] && y < this.size[1] && z < this.size[2];
 	}
 
 	get(x: number, y: number, z: number): number {
@@ -904,10 +908,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 4: Формат `.vxb`
 
 **Files:**
+
 - Create: `src/engine/voxel/vxb.ts`
 - Test: `src/engine/voxel/vxb.test.ts`
 
 **Interfaces:**
+
 - Consumes: `VoxelWorld`, `Material`, `KIND_CODE`, `KIND_NAME`, `hexToRgb8`, `rgb8ToHex`, `CHUNK_VOLUME`, `MAX_MATERIALS` (Task 3).
 - Produces:
   - `VXB_VERSION = 1`
@@ -1165,12 +1171,7 @@ export async function encodeVxb({ world, materials }: VxbData): Promise<Uint8Arr
 
 export async function decodeVxb(input: ArrayBuffer | Uint8Array): Promise<VxbData> {
 	const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-	if (
-		bytes.length < 4 ||
-		bytes[0] !== MAGIC[0] ||
-		bytes[1] !== MAGIC[1] ||
-		bytes[2] !== MAGIC[2]
-	) {
+	if (bytes.length < 4 || bytes[0] !== MAGIC[0] || bytes[1] !== MAGIC[1] || bytes[2] !== MAGIC[2]) {
 		throw new VxbError('это не файл .vxb');
 	}
 	if (bytes[3] !== VXB_VERSION) {
@@ -1239,10 +1240,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 5: Greedy-мешер с ambient occlusion
 
 **Files:**
+
 - Create: `src/engine/voxel/mesher.ts`
 - Test: `src/engine/voxel/mesher.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CHUNK`, `KIND_SOLID`, `padIndex`, `PAD_VOLUME` (Task 3), `PaletteLUT`, `buildPaletteLUT` (Task 3), `Vec3`.
 - Produces:
   - `interface MeshData { positions: Float32Array; normals: Float32Array; colors: Float32Array; ao: Float32Array; emissive: Float32Array; indices: Uint32Array }`
@@ -1354,7 +1357,11 @@ describe('meshChunk', () => {
 			const [a, b, c] = [v(m.indices[t]), v(m.indices[t + 1]), v(m.indices[t + 2])];
 			const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
 			const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-			const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+			const n = [
+				e1[1] * e2[2] - e1[2] * e2[1],
+				e1[2] * e2[0] - e1[0] * e2[2],
+				e1[0] * e2[1] - e1[1] * e2[0],
+			];
 			const i0 = m.indices[t];
 			const dot =
 				n[0] * m.normals[i0 * 3] + n[1] * m.normals[i0 * 3 + 1] + n[2] * m.normals[i0 * 3 + 2];
@@ -1610,7 +1617,14 @@ export function meshTransferables(mesh: ChunkMesh): ArrayBuffer[] {
 	const out: ArrayBuffer[] = [];
 	for (const data of [mesh.opaque, mesh.water, mesh.glass]) {
 		if (!data) continue;
-		for (const arr of [data.positions, data.normals, data.colors, data.ao, data.emissive, data.indices]) {
+		for (const arr of [
+			data.positions,
+			data.normals,
+			data.colors,
+			data.ao,
+			data.emissive,
+			data.indices,
+		]) {
 			out.push(arr.buffer as ArrayBuffer);
 		}
 	}
@@ -1638,10 +1652,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 6: Пул воркеров мешинга
 
 **Files:**
+
 - Create: `src/engine/voxel/mesh.worker.ts`, `src/engine/voxel/mesher-pool.ts`
 - Test: `src/engine/voxel/mesher-pool.test.ts`
 
 **Interfaces:**
+
 - Consumes: `meshChunk`, `meshTransferables`, `ChunkMesh` (Task 5), `PaletteLUT` (Task 3).
 - Produces:
   - `type WorkerRequest = { type: 'init'; lut: PaletteLUT } | { type: 'mesh'; id: number; padded: Uint8Array; origin: Vec3 }`
@@ -1860,10 +1876,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 7: Материалы SDK, примитивы рисования и модели
 
 **Files:**
+
 - Create: `src/sdk/materials.ts`, `src/sdk/builder/canvas.ts`, `src/sdk/builder/model.ts`
 - Test: `src/sdk/builder/model.test.ts`
 
 **Interfaces:**
+
 - Consumes: `Material`, `MaterialKind`, `Vec3` (Task 3), `MAX_MATERIALS` (Task 3).
 - Produces:
   - `type MaterialInput = string | { color: string; emissive?: number; kind?: MaterialKind }`
@@ -1939,8 +1957,13 @@ describe('примитивы на ModelBuilder', () => {
 	});
 
 	test('materials модели нормализованы и упорядочены как палитра', () => {
-		const m = model({ size: [1, 1, 1], palette: { glow: { color: '#FFD27A', emissive: 1 } } }, () => {});
-		expect(m.materials).toEqual([{ name: 'glow', material: { color: '#ffd27a', emissive: 1, kind: 'solid' } }]);
+		const m = model(
+			{ size: [1, 1, 1], palette: { glow: { color: '#FFD27A', emissive: 1 } } },
+			() => {},
+		);
+		expect(m.materials).toEqual([
+			{ name: 'glow', material: { color: '#ffd27a', emissive: 1, kind: 'solid' } },
+		]);
 	});
 });
 
@@ -2107,7 +2130,9 @@ export class ModelBuilder extends VoxelCanvas {
 		super();
 		for (const s of options.size) {
 			if (!Number.isInteger(s) || s < 1 || s > 256) {
-				throw new Error(`размер модели должен быть целым 1..256, получено [${options.size.join(', ')}]`);
+				throw new Error(
+					`размер модели должен быть целым 1..256, получено [${options.size.join(', ')}]`,
+				);
 			}
 		}
 		this.size = [options.size[0], options.size[1], options.size[2]];
@@ -2178,10 +2203,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 8: WorldBuilder (рельеф, вода, установка и расстановка)
 
 **Files:**
+
 - Create: `src/sdk/builder/world-builder.ts`
 - Test: `src/sdk/builder/world-builder.test.ts`
 
 **Interfaces:**
+
 - Consumes: `VoxelCanvas`, `Model`, `model`, `modelIndex` (Task 7), `normalizeMaterial`, `materialSignature`, `AIR` (Task 7), `VoxelWorld`, `MAX_MATERIALS` (Task 3), `createRng`, `Rng`, `createNoise2D`, `Noise2D` (Task 2).
 - Produces:
   - `type Rotation = 0 | 90 | 180 | 270`, `type TerrainNoise = 'flat' | 'hills' | 'mountains'`
@@ -2351,13 +2378,15 @@ describe('WorldBuilder: scatter', () => {
 		expect(spots.length).toBe(5);
 		for (const [ax, az] of spots)
 			for (const [bx, bz] of spots)
-				if (ax !== bx || az !== bz) expect((ax - bx) ** 2 + (az - bz) ** 2).toBeGreaterThanOrEqual(16);
+				if (ax !== bx || az !== bz)
+					expect((ax - bx) ** 2 + (az - bz) ** 2).toBeGreaterThanOrEqual(16);
 	});
 
 	test('детерминирован по seed', () => {
 		const snapshot = (w: WorldBuilder) => {
 			const out: string[] = [];
-			for (let x = 0; x < 32; x++) for (let z = 0; z < 32; z++) if (w.get([x, 3, z])) out.push(`${x},${z}`);
+			for (let x = 0; x < 32; x++)
+				for (let z = 0; z < 32; z++) if (w.get([x, 3, z])) out.push(`${x},${z}`);
 			return out;
 		};
 		const a = flatWorld([32, 16, 32], 9);
@@ -2578,14 +2607,17 @@ export class WorldBuilder extends VoxelCanvas {
 		const level = Math.min(Math.floor(options.level), sy - 1);
 		for (let x = 0; x < sx; x++)
 			for (let z = 0; z < sz; z++)
-				for (let y = 0; y <= level; y++) if (this.world.get(x, y, z) === 0) this.world.set(x, y, z, id);
+				for (let y = 0; y <= level; y++)
+					if (this.world.get(x, y, z) === 0) this.world.set(x, y, z, id);
 	}
 
 	/** Ставит модель так, что `at` — её нижний центр. Пустота модели не стирает мир. */
 	place(source: Model, at: Vec3, options: PlaceOptions = {}): void {
 		const rotate = options.rotate ?? 0;
 		const [sx, sy, sz] = source.size;
-		const ids = source.materials.map(({ name, material }) => this.resolveModelMaterial(name, material));
+		const ids = source.materials.map(({ name, material }) =>
+			this.resolveModelMaterial(name, material),
+		);
 		const sideways = rotate === 90 || rotate === 270;
 		const footX = sideways ? sz : sx;
 		const footZ = sideways ? sx : sz;
@@ -2675,10 +2707,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 9: Схема диорамы, запекание и публичное API SDK
 
 **Files:**
+
 - Create: `src/sdk/schema.ts`, `src/sdk/bake.ts`, `src/sdk/index.ts`
 - Test: `src/sdk/schema.test.ts`, `src/sdk/bake.test.ts`
 
 **Interfaces:**
+
 - Consumes: `WorldBuilder` (Task 8), `normalizeMaterial`, `HEX_COLOR`, `AIR` (Task 7), `encodeVxb`, `VoxelWorld` (Task 3–4), `SceneConfig`, `Material`, `Vec3` (Task 3), `MAX_MATERIALS`, `SLUG_RE`, `slugFromDioramaPath` (Task 2).
 - Produces:
   - `dioramaSchema` (zod), `type DioramaInput`, `type Diorama`
@@ -2696,7 +2730,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 
 ```ts
 import { describe, expect, test } from 'bun:test';
-import { type DioramaInput, DioramaValidationError, defineDiorama, toSceneConfig } from './schema.ts';
+import {
+	type DioramaInput,
+	DioramaValidationError,
+	defineDiorama,
+	toSceneConfig,
+} from './schema.ts';
 
 const minimal = (): DioramaInput => ({
 	meta: { title: 'Тест', createdAt: '2026-10-06' },
@@ -2725,7 +2764,9 @@ describe('defineDiorama', () => {
 	});
 
 	test("'air' нельзя объявить в палитре", () => {
-		expect(() => defineDiorama({ ...minimal(), palette: { air: '#ffffff' } })).toThrow('зарезервирован');
+		expect(() => defineDiorama({ ...minimal(), palette: { air: '#ffffff' } })).toThrow(
+			'зарезервирован',
+		);
 	});
 
 	test('поля будущих этапов отвергаются (strict)', () => {
@@ -2734,14 +2775,18 @@ describe('defineDiorama', () => {
 	});
 
 	test('несуществующая дата отвергается', () => {
-		expect(() => defineDiorama({ ...minimal(), meta: { title: 'X', createdAt: '2026-13-45' } })).toThrow(
-			DioramaValidationError,
-		);
+		expect(() =>
+			defineDiorama({ ...minimal(), meta: { title: 'X', createdAt: '2026-13-45' } }),
+		).toThrow(DioramaValidationError);
 	});
 
 	test('размер мира — целые 1..1024', () => {
-		expect(() => defineDiorama({ ...minimal(), size: [0, 10, 10] })).toThrow(DioramaValidationError);
-		expect(() => defineDiorama({ ...minimal(), size: [10.5, 10, 10] })).toThrow(DioramaValidationError);
+		expect(() => defineDiorama({ ...minimal(), size: [0, 10, 10] })).toThrow(
+			DioramaValidationError,
+		);
+		expect(() => defineDiorama({ ...minimal(), size: [10.5, 10, 10] })).toThrow(
+			DioramaValidationError,
+		);
 	});
 });
 
@@ -2757,7 +2802,10 @@ describe('toSceneConfig', () => {
 
 	test('явные параметры камеры сохраняются', () => {
 		const scene = toSceneConfig(
-			defineDiorama({ ...minimal(), camera: { position: [1, 2, 3], target: [4, 5, 6], autoRotate: false } }),
+			defineDiorama({
+				...minimal(),
+				camera: { position: [1, 2, 3], target: [4, 5, 6], autoRotate: false },
+			}),
 		);
 		expect(scene.camera.position).toEqual([1, 2, 3]);
 		expect(scene.camera.target).toEqual([4, 5, 6]);
@@ -2886,7 +2934,9 @@ export const dioramaSchema = z.strictObject({
 		.record(materialName, materialInput)
 		.refine((p) => Object.keys(p).length <= MAX_MATERIALS, `максимум ${MAX_MATERIALS} материалов`)
 		.transform((p) =>
-			Object.fromEntries(Object.entries(p).map(([name, input]) => [name, normalizeMaterial(input)])),
+			Object.fromEntries(
+				Object.entries(p).map(([name, input]) => [name, normalizeMaterial(input)]),
+			),
 		),
 	build: z.custom<(w: WorldBuilder) => void>(
 		(v) => typeof v === 'function',
@@ -3096,11 +3146,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 10: Базовые префабы
 
 **Files:**
+
 - Create: `src/sdk/prefabs/tree.ts`, `src/sdk/prefabs/pine.ts`, `src/sdk/prefabs/house.ts`, `src/sdk/prefabs/rock.ts`, `src/sdk/prefabs/index.ts`
 - Modify: `src/sdk/index.ts` (добавить экспорт `prefabs`)
 - Test: `src/sdk/prefabs/prefabs.test.ts`
 
 **Interfaces:**
+
 - Consumes: `model`, `Model` (Task 7), `createRng`, `Rng` (Task 2).
 - Produces:
   - `tree(o?: { rng?: Rng; height?: number; leaves?: string; trunk?: string }): Model`
@@ -3365,10 +3417,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 11: Скрипты агента, демо-диорама и контентный тест
 
 **Files:**
+
 - Create: `scripts/lib/dioramas.ts`, `scripts/diorama-new.ts`, `scripts/diorama-check.ts`, `scripts/bake-all.ts`, `src/dioramas/quiet-valley/index.ts`
 - Test: `scripts/lib/dioramas.test.ts`, `src/dioramas/content.test.ts`
 
 **Interfaces:**
+
 - Consumes: `#sdk`: `Diorama`, `bakeToVxb`, `bakeWarnings`, `SIZE_LIMIT_BYTES`, `SLUG_RE`, `defineDiorama`, `prefabs` (Task 2, 9, 10).
 - Produces:
   - `ROOT`, `DIORAMAS_DIR`, `listDioramaDirs(): string[]` (все подпапки), `listSlugs(): string[]` (подпапки с `index.ts`, по алфавиту), `loadDiorama(slug): Promise<Diorama>`, `today(date?: Date): string`
@@ -3413,18 +3467,14 @@ test('в каждой папке диорамы есть index.ts', () => {
 });
 
 for (const slug of listSlugs()) {
-	test(
-		`${slug}: валидна, запекается детерминированно и укладывается в бюджет`,
-		async () => {
-			const diorama = await loadDiorama(slug);
-			const a = await bakeToVxb(diorama);
-			const b = await bakeToVxb(diorama);
-			expect(a.stats.voxels).toBeGreaterThan(0);
-			expect(a.stats.bytes).toBeLessThan(SIZE_LIMIT_BYTES);
-			expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);
-		},
-		30_000,
-	);
+	test(`${slug}: валидна, запекается детерминированно и укладывается в бюджет`, async () => {
+		const diorama = await loadDiorama(slug);
+		const a = await bakeToVxb(diorama);
+		const b = await bakeToVxb(diorama);
+		expect(a.stats.voxels).toBeGreaterThan(0);
+		expect(a.stats.bytes).toBeLessThan(SIZE_LIMIT_BYTES);
+		expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);
+	}, 30_000);
 }
 ```
 
@@ -3650,9 +3700,13 @@ for (const slug of targets) {
 		const { stats } = await bakeToVxb(diorama);
 		const ms = Math.round(performance.now() - started);
 		if (stats.bytes > SIZE_LIMIT_BYTES) {
-			throw new Error(`.vxb весит ${formatBytes(stats.bytes)} — больше лимита ${formatBytes(SIZE_LIMIT_BYTES)}`);
+			throw new Error(
+				`.vxb весит ${formatBytes(stats.bytes)} — больше лимита ${formatBytes(SIZE_LIMIT_BYTES)}`,
+			);
 		}
-		console.log(`  «${diorama.meta.title}» · ${diorama.meta.createdAt} · size ${diorama.size.join('×')}`);
+		console.log(
+			`  «${diorama.meta.title}» · ${diorama.meta.createdAt} · size ${diorama.size.join('×')}`,
+		);
 		console.log(
 			`  вокселей ${stats.voxels.toLocaleString('ru-RU')} · чанков ${stats.chunks} · материалов ${stats.materials} · ${formatBytes(stats.bytes)} · ${ms} мс`,
 		);
@@ -3702,6 +3756,7 @@ bun run scripts/bake-all.ts && ls -la static/baked
 ```
 
 Expected:
+
 - `quiet-valley` — строка со статистикой, `✓ ok`, код выхода 0. Предупреждения про `за границами` допустимы: деревья обрезаются у края мира.
 - `tmp-check` создаётся и проходит проверку.
 - Повторное создание и плохой slug завершаются с кодом 1 и понятным текстом.
@@ -3727,10 +3782,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 12: Движок рендера (`mountDiorama`)
 
 **Files:**
+
 - Create: `src/engine/load.ts`, `src/engine/atmosphere/presets.ts`, `src/engine/atmosphere/sky.ts`, `src/engine/render/renderer.ts`, `src/engine/render/materials.ts`, `src/engine/render/stage.ts`, `src/engine/world-mesh.ts`, `src/engine/index.ts`
 - Test: `src/engine/load.test.ts`
 
 **Interfaces:**
+
 - Consumes: `decodeVxb`, `VxbError` (Task 4), `buildPaletteLUT` (Task 3), `MesherPool` (Task 6), `MeshData`, `ChunkMesh` (Task 5), `VoxelWorld`, `CHUNK` (Task 3), `SceneConfig`, `TimeOfDay`, `Vec3` (Task 3).
 - Produces (`#engine`):
   - `mountDiorama(canvas: HTMLCanvasElement, config: SceneConfig, options: MountOptions): Promise<DioramaController>`
@@ -3763,7 +3820,11 @@ describe('fetchBytes', () => {
 	});
 
 	test('HTTP-ошибка → LoadError со статусом', async () => {
-		const run = fetchBytes('/baked/missing.vxb', undefined, async () => new Response('nope', { status: 404 }));
+		const run = fetchBytes(
+			'/baked/missing.vxb',
+			undefined,
+			async () => new Response('nope', { status: 404 }),
+		);
 		await expect(run).rejects.toBeInstanceOf(LoadError);
 		await expect(run).rejects.toThrow('HTTP 404');
 	});
@@ -4183,7 +4244,13 @@ export class Stage {
 `src/engine/world-mesh.ts`:
 
 ```ts
-import { BufferAttribute, BufferGeometry, type Group, Mesh, type MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+	BufferAttribute,
+	BufferGeometry,
+	type Group,
+	Mesh,
+	type MeshStandardNodeMaterial,
+} from 'three/webgpu';
 import type { VoxelLayer } from './render/materials.ts';
 import type { Vec3 } from './types.ts';
 import { CHUNK } from './voxel/constants.ts';
@@ -4230,7 +4297,8 @@ export async function meshWorld(
 	const cz = world.size[2] / 2 / CHUNK;
 	const chunks = [...world.chunks.values()].sort(
 		(a, b) =>
-			(a.coord[0] + 0.5 - cx) ** 2 + (a.coord[2] + 0.5 - cz) ** 2 -
+			(a.coord[0] + 0.5 - cx) ** 2 +
+			(a.coord[2] + 0.5 - cz) ** 2 -
 			((b.coord[0] + 0.5 - cx) ** 2 + (b.coord[2] + 0.5 - cz) ** 2),
 	);
 	if (chunks.length === 0) {
@@ -4417,11 +4485,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 13: Dev-плагины Vite: запекание на лету и приём скриншотов
 
 **Files:**
+
 - Create: `vite/diorama-dev.ts`, `vite/thumbnail.ts`
 - Modify: `vite.config.ts`
 - Test: `vite/plugins.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SLUG_RE` (Task 2), `bakeToVxb` и `Diorama` через `server.ssrLoadModule('/src/sdk/bake.ts')` (Task 9).
 - Produces:
   - `GET /baked/<slug>.vxb` в dev: запекает диораму на лету, кэширует до изменения модуля, при ошибке отвечает 500 с текстом ошибки.
@@ -4596,7 +4666,8 @@ export function thumbnailDev(): Plugin {
 				for await (const chunk of req) {
 					const buffer = Buffer.from(chunk as Uint8Array);
 					size += buffer.length;
-					if (size > THUMB_MAX_BYTES) return reply(413, { ok: false, error: 'слишком большой файл' });
+					if (size > THUMB_MAX_BYTES)
+						return reply(413, { ok: false, error: 'слишком большой файл' });
 					chunks.push(buffer);
 				}
 				const bytes = new Uint8Array(Buffer.concat(chunks));
@@ -4672,11 +4743,13 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 14: Сайт: главная, карточка, вьюер
 
 **Files:**
+
 - Create: `src/lib/types.ts`, `src/lib/format.ts`, `src/lib/server/thumbs.ts`, `src/lib/server/dioramas.ts`, `src/lib/components/DioramaCard.svelte`, `src/lib/components/Viewer.svelte`, `src/app.css`, `src/routes/+page.server.ts`, `src/routes/d/[slug]/+page.server.ts`, `src/routes/d/[slug]/+page.svelte`
 - Modify: `src/app.d.ts`, `src/routes/+layout.svelte`, `src/routes/+page.svelte`, `src/lib/assets/favicon.svg`
 - Test: `src/lib/format.test.ts`, `src/lib/server/thumbs.test.ts`
 
 **Interfaces:**
+
 - Consumes: `#sdk`: `Diorama`, `toSceneConfig`, `slugFromDioramaPath`; `#engine`: `mountDiorama`, `DioramaController`, `SceneConfig`, `TimeOfDay`.
 - Produces:
   - `interface CardData { slug; title; createdAt; description; tags: string[]; thumb: string | null }`, `interface ViewerPayload { card: CardData; scene: SceneConfig }`
@@ -4847,7 +4920,7 @@ Expected: PASS (3 теста).
 	--muted: #8d919c;
 	--accent: #f2b84b;
 	--radius: 14px;
-	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 	background: var(--bg);
 	color: var(--text);
 }
@@ -5428,15 +5501,18 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 15: Скриншот демо, CLAUDE.md, skill `new-diorama`, финальная сборка
 
 **Files:**
+
 - Create: `static/thumbs/quiet-valley.webp` (генерируется), `CLAUDE.md`, `.claude/skills/new-diorama/SKILL.md`
 
 **Interfaces:**
+
 - Consumes: всё из Task 1–14.
 - Produces: инструкции, по которым агент создаёт диорамы по запросу пользователя.
 
 - [ ] **Step 1: Сделать скриншот демо-диорамы**
 
 Dev-сервер запущен (Task 14). В превью T3:
+
 1. `preview_resize` `{ mode: 'freeform', width: 1200, height: 800 }`.
 2. `preview_navigate` на `/d/quiet-valley?capture` → `preview_wait_for` `[data-status="ready"]`.
 3. `preview_evaluate`: `await window.__diorama.saveThumbnail()` → ожидается `{ ok: true, path: 'static/thumbs/quiet-valley.webp', bytes: … }`.
@@ -5460,14 +5536,14 @@ Bun · SvelteKit 3 + Svelte 5 (runes) · Vite 8 · Three.js (`WebGPURenderer` + 
 
 ## Команды
 
-| Команда | Что делает |
-|---|---|
-| `bun run dev` | dev-сервер; диорамы запекаются на лету, правки диорам прилетают во вьюер через HMR |
-| `bun run diorama:new <slug> "Название"` | создать диораму из шаблона |
-| `bun run diorama:check [slug] [--no-types]` | типы + валидация + запекание + статистика и предупреждения |
-| `bun run check` | Biome + svelte-check + все тесты |
-| `bun run format` | автоформатирование Biome |
-| `bun run build` | запекание всех диорам в `static/baked` + статическая сборка в `build/` |
+| Команда                                     | Что делает                                                                         |
+| ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `bun run dev`                               | dev-сервер; диорамы запекаются на лету, правки диорам прилетают во вьюер через HMR |
+| `bun run diorama:new <slug> "Название"`     | создать диораму из шаблона                                                         |
+| `bun run diorama:check [slug] [--no-types]` | типы + валидация + запекание + статистика и предупреждения                         |
+| `bun run check`                             | Biome + svelte-check + все тесты                                                   |
+| `bun run format`                            | автоформатирование Biome                                                           |
+| `bun run build`                             | запекание всех диорам в `static/baked` + статическая сборка в `build/`             |
 
 ## Структура
 
@@ -5494,6 +5570,7 @@ Bun · SvelteKit 3 + Svelte 5 (runes) · Vite 8 · Three.js (`WebGPURenderer` + 
 
 ````markdown
 ---
+
 name: new-diorama
 description: Use when the user asks to create, add or generate a new voxel diorama for the site (e.g. "сделай диораму …", "добавь диораму с …"). Covers concept, code, validation, visual review in the T3 preview and the card thumbnail.
 ---
@@ -5575,6 +5652,7 @@ grep -o 'og:image" content="[^"]*"' build/d/quiet-valley.html
 ```
 
 Expected:
+
 - `check` зелёный.
 - Сборка пишет `Wrote site to "build"`.
 - Есть `build/d/quiet-valley.html`, `build/baked/quiet-valley.vxb`, `build/thumbs/quiet-valley.webp`.

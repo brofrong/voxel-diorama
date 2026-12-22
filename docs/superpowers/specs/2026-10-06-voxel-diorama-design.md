@@ -33,16 +33,16 @@
 
 ## 2. Стек
 
-| Слой | Выбор |
-|---|---|
-| Runtime, пакеты, скрипты, тесты | Bun (`bun test`) |
-| Фреймворк | SvelteKit + Svelte 5, `adapter-static` (полный prerender) |
-| 3D | Three.js, `WebGPURenderer` (авто-fallback на WebGL2), шейдеры на TSL |
-| Валидация | zod |
-| Lint/format | Biome |
-| Типы в `.svelte` | `svelte-check` |
-| Скриншоты | встроенный браузер T3 Code (`preview_*`) + dev-only Vite middleware |
-| Деплой (этап 4) | Cloudflare Pages (по умолчанию; можно сменить) |
+| Слой                            | Выбор                                                                |
+| ------------------------------- | -------------------------------------------------------------------- |
+| Runtime, пакеты, скрипты, тесты | Bun (`bun test`)                                                     |
+| Фреймворк                       | SvelteKit + Svelte 5, `adapter-static` (полный prerender)            |
+| 3D                              | Three.js, `WebGPURenderer` (авто-fallback на WebGL2), шейдеры на TSL |
+| Валидация                       | zod                                                                  |
+| Lint/format                     | Biome                                                                |
+| Типы в `.svelte`                | `svelte-check`                                                       |
+| Скриншоты                       | встроенный браузер T3 Code (`preview_*`) + dev-only Vite middleware  |
+| Деплой (этап 4)                 | Cloudflare Pages (по умолчанию; можно сменить)                       |
 
 ## 3. Структура проекта
 
@@ -191,7 +191,9 @@ Stateless GPU-частицы: позиция = f(возраст, seed) в шей
 
 ```ts
 const ctl = await mountDiorama(canvas, diorama, { quality: 'auto', onProgress });
-ctl.setTime('night'); ctl.pause(); ctl.resume();
+ctl.setTime('night');
+ctl.pause();
+ctl.resume();
 await ctl.captureThumbnail({ width: 1200, height: 800 }); // Blob webp
 ctl.dispose();
 ```
@@ -226,13 +228,13 @@ ctl.dispose();
 
 ### Команды
 
-| Команда | Назначение |
-|---|---|
-| `bun run dev` | dev-сервер, bake на лету, HMR диорам |
-| `bun run diorama:new <slug> "<Title>"` | scaffold папки из шаблона, `createdAt` = сегодня |
-| `bun run diorama:check <slug>` | типы + zod + bake в Bun + статистика и предупреждения |
-| `bun run check` | Biome + `svelte-check` + `bun test` |
-| `bun run build` | статическая сборка |
+| Команда                                | Назначение                                            |
+| -------------------------------------- | ----------------------------------------------------- |
+| `bun run dev`                          | dev-сервер, bake на лету, HMR диорам                  |
+| `bun run diorama:new <slug> "<Title>"` | scaffold папки из шаблона, `createdAt` = сегодня      |
+| `bun run diorama:check <slug>`         | типы + zod + bake в Bun + статистика и предупреждения |
+| `bun run check`                        | Biome + `svelte-check` + `bun test`                   |
+| `bun run build`                        | статическая сборка                                    |
 
 `diorama:check` выводит: число вокселей, чанков, используемых материалов, размер `.vxb`,
 предупреждения (пустой мир, неиспользуемые материалы, выход за `size`, размер > 2 МБ).

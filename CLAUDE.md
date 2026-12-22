@@ -10,15 +10,15 @@ Bun · SvelteKit 3 + Svelte 5 (runes) · Vite 8 · Three.js (`WebGPURenderer` + 
 
 ## Команды
 
-| Команда | Что делает |
-|---|---|
-| `bun run dev` | dev-сервер; диорамы запекаются на лету, правки диорам прилетают во вьюер через HMR |
-| `bun run diorama:new <slug> "Название"` | создать диораму из шаблона |
-| `bun run diorama:check [slug] [--no-types]` | типы + валидация + запекание + статистика и предупреждения |
-| `bun run check` | Biome + svelte-check + все тесты |
-| `bun run format` | автоформатирование Biome |
-| `bun run build` | запекание всех диорам в `static/baked` + статическая сборка в `build/`; требует `SITE_ORIGIN` (и `BASE_PATH` для подпути) |
-| `bun run build:local` | сборка для локального `bun run preview` (`SITE_ORIGIN=http://localhost:4173`) |
+| Команда                                     | Что делает                                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`                               | dev-сервер; диорамы запекаются на лету, правки диорам прилетают во вьюер через HMR                                        |
+| `bun run diorama:new <slug> "Название"`     | создать диораму из шаблона                                                                                                |
+| `bun run diorama:check [slug] [--no-types]` | типы + валидация + запекание + статистика и предупреждения                                                                |
+| `bun run check`                             | Biome + svelte-check + все тесты                                                                                          |
+| `bun run format`                            | автоформатирование Biome                                                                                                  |
+| `bun run build`                             | запекание всех диорам в `static/baked` + статическая сборка в `build/`; требует `SITE_ORIGIN` (и `BASE_PATH` для подпути) |
+| `bun run build:local`                       | сборка для локального `bun run preview` (`SITE_ORIGIN=http://localhost:4173`)                                             |
 
 ## Структура
 

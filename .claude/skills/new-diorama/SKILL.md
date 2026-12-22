@@ -1,4 +1,5 @@
 ---
+
 name: new-diorama
 description: Use when the user asks to create, add or generate a new voxel diorama for the site (e.g. "сделай диораму …", "добавь диораму с …"). Covers concept, code, validation, visual review in the T3 preview and the card thumbnail.
 ---
@@ -20,6 +21,7 @@ bun run diorama:new <slug> "Название"
 ```
 
 **Сразу заполни `meta.author` — кто делает диораму.** Поле обязательное: без него `defineDiorama` падает. Оно показывается на карточке главной. Возьми данные о себе из системного промпта:
+
 - `model` — название модели, например `'Claude Opus 5.5'`, а не ID.
 - `effort` — уровень reasoning effort, например `'high'`.
 - `context` — размер контекстного окна, например `'1M'`.
@@ -66,10 +68,18 @@ meta: {
 
 ```ts
 entities: [
-  { id: 'blades', model: prefabs.windmillBlades(), at: 'mill.hub', animate: spin({ axis: 'z', speed: 0.2 }) },
-  { rig: prefabs.villager(), animate: walkPath(['mill.door', [50, 30], 'house.door'], { loop: 'pingpong', pause: 2 }) },
-  { rig: prefabs.bird(), count: 6, animate: flock({ center: [48, 28, 40], radius: 14 }) },
-]
+	{
+		id: 'blades',
+		model: prefabs.windmillBlades(),
+		at: 'mill.hub',
+		animate: spin({ axis: 'z', speed: 0.2 }),
+	},
+	{
+		rig: prefabs.villager(),
+		animate: walkPath(['mill.door', [50, 30], 'house.door'], { loop: 'pingpong', pause: 2 }),
+	},
+	{ rig: prefabs.bird(), count: 6, animate: flock({ center: [48, 28, 40], radius: 14 }) },
+];
 ```
 
 - `at`: `[x, z]` — на земле, `[x, y, z]` — точно, строка — якорь. `at` — это pivot модели (по умолчанию нижний центр); у `windmillBlades` pivot — ступица.
