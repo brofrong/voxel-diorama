@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+
 import type { Plugin } from 'vite';
+
 import { SLUG_RE } from '../src/sdk/slug.ts';
 
 type BakeModule = typeof import('../src/sdk/bake.ts');

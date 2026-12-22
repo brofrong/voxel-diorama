@@ -1,6 +1,8 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
+
 import GaussianBlurNode from 'three/addons/tsl/display/GaussianBlurNode.js';
 import { PassNode, PerspectiveCamera, Scene, type WebGPURenderer } from 'three/webgpu';
+
 import { createPipeline } from './pipeline.ts';
 import { QUALITY_PRESETS } from './quality.ts';
 

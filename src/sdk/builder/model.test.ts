@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { normalizeMaterial } from '../materials.ts';
 import { type Model, model, modelIndex } from './model.ts';
 

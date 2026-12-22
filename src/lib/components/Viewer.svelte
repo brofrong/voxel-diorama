@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { dev } from '$app/env';
+	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
+
 	import type {
 		AtmosphereFactory,
 		DioramaController,
@@ -21,9 +25,6 @@
 	import { withBase } from '#lib/paths.ts';
 	import type { CardData } from '#lib/types.ts';
 	import type { Diorama } from '#sdk';
-	import { dev } from '$app/env';
-	import { invalidateAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
 
 	let { card, scene }: { card: CardData; scene: SceneConfig } = $props();
 
@@ -187,7 +188,8 @@
 				if (disposed) return;
 				console.error(error);
 				errorMessage = error instanceof Error ? error.message : String(error);
-				status = error instanceof Error && error.name === 'NoGraphicsError' ? 'unsupported' : 'error';
+				status =
+					error instanceof Error && error.name === 'NoGraphicsError' ? 'unsupported' : 'error';
 			}
 		})();
 
@@ -288,7 +290,12 @@
 
 	{#if status === 'loading'}
 		<div class="overlay">
-			{#if card.thumb}<img class="backdrop" src={withBase(card.thumb)} alt="" aria-hidden="true" />{/if}
+			{#if card.thumb}<img
+					class="backdrop"
+					src={withBase(card.thumb)}
+					alt=""
+					aria-hidden="true"
+				/>{/if}
 			<div class="panel">
 				<span>Loading… {Math.round(progress * 100)}%</span>
 				<div class="bar"><div style:width="{progress * 100}%"></div></div>
@@ -296,9 +303,16 @@
 		</div>
 	{:else if status === 'unsupported'}
 		<div class="overlay">
-			{#if card.thumb}<img class="backdrop sharp" src={withBase(card.thumb)} alt={card.title} />{/if}
+			{#if card.thumb}<img
+					class="backdrop sharp"
+					src={withBase(card.thumb)}
+					alt={card.title}
+				/>{/if}
 			<div class="panel">
-				<p>Your browser supports neither WebGPU nor WebGL2, so here is a snapshot of the diorama instead.</p>
+				<p>
+					Your browser supports neither WebGPU nor WebGL2, so here is a snapshot of the diorama
+					instead.
+				</p>
 			</div>
 		</div>
 	{:else if status === 'error'}

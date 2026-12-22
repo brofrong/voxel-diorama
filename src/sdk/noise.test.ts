@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { createNoise2D } from './noise.ts';
 
 describe('createNoise2D', () => {

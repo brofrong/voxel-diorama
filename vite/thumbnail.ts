@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
 import type { Plugin } from 'vite';
+
 import { SLUG_RE } from '../src/sdk/slug.ts';
 
 export const THUMB_MAX_BYTES = 8 * 1024 * 1024;

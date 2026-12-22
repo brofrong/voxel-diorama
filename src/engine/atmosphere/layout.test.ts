@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { cloudLayout, starLayout } from './layout.ts';
 import { mulberry32 } from './random.ts';
 

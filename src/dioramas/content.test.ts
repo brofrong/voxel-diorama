@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import {
 	bakeToVxb,
 	checkAtmosphere,
@@ -7,6 +8,7 @@ import {
 	SLUG_RE,
 	toSceneConfig,
 } from '#sdk';
+
 import { listDioramaDirs, listSlugs, loadDiorama } from '../../scripts/lib/dioramas.ts';
 
 test('папки диорам названы в kebab-case', () => {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+
 import { bakeDiorama } from '../bake.ts';
 import { model } from '../builder/model.ts';
-import { type DioramaInput, defineDiorama } from '../schema.ts';
+import { defineDiorama, type DioramaInput } from '../schema.ts';
 import { custom, spin } from './behaviours.ts';
 import { checkEntities, entityWarnings } from './check.ts';
 import { walkPath } from './path.ts';

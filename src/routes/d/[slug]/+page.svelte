@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Seo from '#lib/components/Seo.svelte';
 	import Viewer from '#lib/components/Viewer.svelte';
+
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

@@ -8,10 +8,11 @@ import {
 	prefabs,
 	spin,
 	type Vec3,
-	type WorldBuilder,
 	walkPath,
 	wander,
+	type WorldBuilder,
 } from '#sdk';
+
 import { astronomer } from './folk.ts';
 import { comet, flame, flicker, hash, puff, rise } from './fx.ts';
 import { gear, MECH_SCALE, ORBITS, orrery, orreryMotion } from './mech.ts';

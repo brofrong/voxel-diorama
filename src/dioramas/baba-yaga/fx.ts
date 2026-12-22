@@ -1,4 +1,5 @@
 import { type Behaviour, custom, type Model, model, type Vec3 } from '#sdk';
+
 import { hash } from './hut.ts';
 
 const TAU = Math.PI * 2;

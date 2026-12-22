@@ -1,5 +1,7 @@
-import { listCards } from '#lib/server/dioramas.ts';
 import { resolve } from '$app/paths';
+
+import { listCards } from '#lib/server/dioramas.ts';
+
 import type { RequestHandler } from './$types';
 
 export const prerender = true;

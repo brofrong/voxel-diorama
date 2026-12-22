@@ -5,11 +5,12 @@ import {
 	Mesh,
 	type MeshStandardNodeMaterial,
 } from 'three/webgpu';
+
 import type { VoxelLayer } from './render/materials.ts';
 import type { Vec3 } from './types.ts';
 import { CHUNK } from './voxel/constants.ts';
-import type { ChunkMesh, MeshData } from './voxel/mesher.ts';
 import type { MesherPool } from './voxel/mesher-pool.ts';
+import type { ChunkMesh, MeshData } from './voxel/mesher.ts';
 import type { VoxelWorld } from './voxel/world.ts';
 
 export function toGeometry(data: MeshData): BufferGeometry {

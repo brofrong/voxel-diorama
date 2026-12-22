@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { formatAuthor, formatDate } from './format.ts';
 
 test('formatDate по-английски и без сдвига часового пояса', () => {

@@ -3,16 +3,16 @@ import {
 	bob,
 	custom,
 	defineDiorama,
-	type Model,
 	mist,
+	type Model,
 	model,
 	pointLight,
 	prefabs,
 	type Rng,
 	sparks,
 	type Vec3,
-	type WorldBuilder,
 	walkPath,
+	type WorldBuilder,
 } from '#sdk';
 
 /*

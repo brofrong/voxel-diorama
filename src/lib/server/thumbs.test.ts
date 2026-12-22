@@ -2,6 +2,7 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { thumbUrl, worldPath } from './thumbs.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'thumbs-'));

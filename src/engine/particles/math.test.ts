@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { applyGround, instanceCount, particleAge, particlePath, particleScale } from './math.ts';
 
 describe('particleAge', () => {

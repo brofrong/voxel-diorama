@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { formatStars } from './github.ts';
 
 test('formatStars: до тысячи как есть, дальше — k', () => {

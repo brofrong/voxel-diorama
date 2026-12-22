@@ -10,10 +10,11 @@ import {
 	smoke,
 	sway,
 	type Vec3,
-	type WorldBuilder,
 	walkPath,
 	wander,
+	type WorldBuilder,
 } from '#sdk';
+
 import { ant, flag, folk, hook } from './folk.ts';
 import { flame, flicker, puff, rise } from './fx.ts';
 

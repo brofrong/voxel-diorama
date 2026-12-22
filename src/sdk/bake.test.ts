@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+
 import { decodeVxb } from '../engine/voxel/vxb.ts';
 import { bakeDiorama, bakeToVxb, bakeWarnings } from './bake.ts';
-import { type DioramaInput, defineDiorama } from './schema.ts';
+import { defineDiorama, type DioramaInput } from './schema.ts';
 
 const valley = (build: DioramaInput['build']) =>
 	defineDiorama({

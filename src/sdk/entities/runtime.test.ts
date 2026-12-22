@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { Vec3 } from '../../engine/types.ts';
 import { model } from '../builder/model.ts';
-import { type DioramaInput, defineDiorama } from '../schema.ts';
+import { defineDiorama, type DioramaInput } from '../schema.ts';
 import { bob, limbs, spin } from './behaviours.ts';
 import { walkPath } from './path.ts';
 import { rig } from './rig.ts';

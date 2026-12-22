@@ -15,6 +15,7 @@ import {
 	SphereGeometry,
 	Vector3,
 } from 'three/webgpu';
+
 import type { ColorUniform, FloatUniform } from '../render/uniforms.ts';
 import type { SkyConfig, Vec3 } from '../types.ts';
 import { mixHex, type Palette } from './daycycle.ts';

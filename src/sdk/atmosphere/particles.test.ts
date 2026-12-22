@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { pointLight } from './lights.ts';
 import {
 	dust,

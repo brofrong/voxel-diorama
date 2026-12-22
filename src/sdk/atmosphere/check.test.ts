@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+
 import { bakeDiorama } from '../bake.ts';
-import { type DioramaInput, defineDiorama } from '../schema.ts';
+import { defineDiorama, type DioramaInput } from '../schema.ts';
 import { atmosphereWarnings, checkAtmosphere } from './check.ts';
 import { pointLight } from './lights.ts';
 import { smoke, snow } from './particles.ts';

@@ -1,5 +1,7 @@
 import { error } from '@sveltejs/kit';
+
 import { dioramas, getViewerPayload } from '#lib/server/dioramas.ts';
+
 import type { EntryGenerator, PageServerLoad } from './$types';
 
 export const entries: EntryGenerator = () => dioramas.map(({ slug }) => ({ slug }));

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { FpsMeter } from './fps.ts';
 
 test('до первого полного окна — 0, затем кадров в секунду за окно', () => {

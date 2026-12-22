@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+
 import { pointLight, snow } from './atmosphere/index.ts';
 import { model } from './builder/model.ts';
 import { spin, walkPath } from './entities/index.ts';
 import {
+	defineDiorama,
 	type DioramaInput,
 	DioramaValidationError,
-	defineDiorama,
 	toSceneConfig,
 } from './schema.ts';
 

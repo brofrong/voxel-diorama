@@ -1,4 +1,5 @@
 import { type Diorama, slugFromDioramaPath, toSceneConfig } from '#sdk';
+
 import { formatAuthor } from '../format.ts';
 import type { CardData, ViewerPayload } from '../types.ts';
 import { thumbUrl, worldPath } from './thumbs.ts';

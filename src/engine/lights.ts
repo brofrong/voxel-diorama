@@ -1,4 +1,5 @@
 import { Group, PointLight } from 'three/webgpu';
+
 import { lightIntensity } from './light-math.ts';
 import type { LightSpec, Vec3 } from './types.ts';
 

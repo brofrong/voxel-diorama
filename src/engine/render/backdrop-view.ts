@@ -10,6 +10,7 @@ import {
 	type Scene,
 	Vector3,
 } from 'three/webgpu';
+
 import { type BackdropBox, backdropLayout } from '../atmosphere/backdrop.ts';
 import type { BackdropConfig, Vec3 } from '../types.ts';
 

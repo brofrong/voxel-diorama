@@ -3,6 +3,7 @@
 	import Seo from '#lib/components/Seo.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import { GITHUB_URL } from '#lib/github.ts';
+
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

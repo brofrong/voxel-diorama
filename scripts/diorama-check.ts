@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+
 import {
 	atmosphereWarnings,
 	bakeToVxb,
@@ -10,6 +11,7 @@ import {
 	SIZE_LIMIT_BYTES,
 	SLUG_RE,
 } from '#sdk';
+
 import { listSlugs, loadDiorama, ROOT } from './lib/dioramas.ts';
 
 const args = process.argv.slice(2);

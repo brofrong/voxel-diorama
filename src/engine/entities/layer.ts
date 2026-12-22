@@ -1,4 +1,5 @@
 import { type BufferGeometry, Group, Mesh, type MeshStandardNodeMaterial } from 'three/webgpu';
+
 import type { VoxelLayer } from '../render/materials.ts';
 import type { EntityInstance, Vec3, VoxelModelData } from '../types.ts';
 import { toGeometry } from '../world-mesh.ts';

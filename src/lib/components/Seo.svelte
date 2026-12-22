@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { withBase } from '#lib/paths.ts';
 	import { page } from '$app/state';
+
+	import { withBase } from '#lib/paths.ts';
 
 	interface Props {
 		title: string;

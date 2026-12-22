@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { checkBuildEnv } from './build-env.ts';
 
 test('корректное окружение', () => {

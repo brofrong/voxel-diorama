@@ -1,4 +1,5 @@
 import { Group } from 'three/webgpu';
+
 import { DayClock, TIME_SYNONYMS } from './atmosphere/daycycle.ts';
 import { EntityLayer } from './entities/layer.ts';
 import { LightLayer } from './lights.ts';

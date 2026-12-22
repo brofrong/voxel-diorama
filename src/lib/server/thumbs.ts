@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+
 import { contentVersion } from './version.ts';
 
 /** Путь скриншота (без base) с версией по содержимому или null. */

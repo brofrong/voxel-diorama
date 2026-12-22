@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { normalizeMaterial } from '../materials.ts';
 import { model } from './model.ts';
 import { DEFAULT_WATER, WorldBuilder } from './world-builder.ts';

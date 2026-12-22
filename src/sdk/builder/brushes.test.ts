@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { Vec3 } from '../../engine/types.ts';
 import { normalizeMaterial } from '../materials.ts';
 import { model } from './model.ts';

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { KIND_SOLID, KIND_WATER } from './constants.ts';
 import { buildPaletteLUT, hexToRgb8, rgb8ToHex, srgbToLinear } from './palette.ts';
 
