@@ -4,5 +4,6 @@
 		"strict": true,
 		"types": ["$app/types", "bun"]
 	},
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
 	"include": ["src", "scripts", "vite", "vite.config.ts"]
 }
