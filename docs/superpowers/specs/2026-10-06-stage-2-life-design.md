@@ -59,30 +59,57 @@ model({
 ## 3. Сущности (поле `entities`)
 
 ```ts
-import { defineDiorama, prefabs, spin, bob, sway, orbit, keyframes, walkPath, wander, flock, custom } from '#sdk';
+import {
+	defineDiorama,
+	prefabs,
+	spin,
+	bob,
+	sway,
+	orbit,
+	keyframes,
+	walkPath,
+	wander,
+	flock,
+	custom,
+} from '#sdk';
 
 entities: [
-  { id: 'blades', model: prefabs.windmillBlades(), at: 'mill.hub', animate: spin({ axis: 'z', speed: 0.3 }) },
-  { model: prefabs.boat(), at: [20, 11, 60], animate: [bob({ amp: 0.2 }), sway({ angle: 4 })] },
-  { rig: prefabs.villager({ shirt: '#3366cc' }), animate: walkPath(['mill.door', [40, 52], 'house.door'], { loop: 'pingpong' }) },
-  { rig: prefabs.cat(), at: [50, 60], animate: wander({ area: [44, 54, 62, 70] }) },
-  { rig: prefabs.bird(), count: 6, animate: flock({ center: [48, 30, 40], radius: 16 }) },
-  { model: myCart, at: [20, 50], animate: custom((pose, t) => { pose.position[0] = 20 + Math.sin(t) * 10; }) },
-]
+	{
+		id: 'blades',
+		model: prefabs.windmillBlades(),
+		at: 'mill.hub',
+		animate: spin({ axis: 'z', speed: 0.3 }),
+	},
+	{ model: prefabs.boat(), at: [20, 11, 60], animate: [bob({ amp: 0.2 }), sway({ angle: 4 })] },
+	{
+		rig: prefabs.villager({ shirt: '#3366cc' }),
+		animate: walkPath(['mill.door', [40, 52], 'house.door'], { loop: 'pingpong' }),
+	},
+	{ rig: prefabs.cat(), at: [50, 60], animate: wander({ area: [44, 54, 62, 70] }) },
+	{ rig: prefabs.bird(), count: 6, animate: flock({ center: [48, 30, 40], radius: 16 }) },
+	{
+		model: myCart,
+		at: [20, 50],
+		animate: custom((pose, t) => {
+			pose.position[0] = 20 + Math.sin(t) * 10;
+		}),
+	},
+];
 ```
 
 ### EntityDef
 
-| Поле | Тип | Смысл |
-|---|---|---|
-| `id` | `string?` | для сообщений об ошибках; уникален в диораме |
-| `model` \| `rig` | `Model` \| `Rig` | ровно одно из двух |
-| `at` | `Point?` | базовая позиция (нижний центр модели / точка между ступнями rig'а) |
-| `rotate` | `number?` | базовый поворот вокруг Y, градусы, по умолчанию 0 |
-| `count` | `1..64`, по умолчанию 1 | число экземпляров |
-| `animate` | `Behaviour \| Behaviour[]`? | поведения, применяются по порядку |
+| Поле             | Тип                         | Смысл                                                              |
+| ---------------- | --------------------------- | ------------------------------------------------------------------ |
+| `id`             | `string?`                   | для сообщений об ошибках; уникален в диораме                       |
+| `model` \| `rig` | `Model` \| `Rig`            | ровно одно из двух                                                 |
+| `at`             | `Point?`                    | базовая позиция (нижний центр модели / точка между ступнями rig'а) |
+| `rotate`         | `number?`                   | базовый поворот вокруг Y, градусы, по умолчанию 0                  |
+| `count`          | `1..64`, по умолчанию 1     | число экземпляров                                                  |
+| `animate`        | `Behaviour \| Behaviour[]`? | поведения, применяются по порядку                                  |
 
 `Point = [x, z] | [x, y, z] | string`:
+
 - `[x, z]` — на земле: y = верхний твёрдый воксель колонки + 1, пересчитывается при движении;
 - `[x, y, z]` — точная позиция;
 - `string` — имя якоря (y якоря используется как есть).
@@ -94,18 +121,18 @@ entities: [
 
 ```ts
 interface Pose {
-  position: Vec3;            // мировые координаты нижнего центра
-  rotation: Vec3;            // радианы, Euler порядка YXZ: [pitch(x), yaw(y), roll(z)]
-  gait: 'idle' | 'walk' | 'fly';
-  stride: number;            // пройденное расстояние (для фазы шага)
+	position: Vec3; // мировые координаты нижнего центра
+	rotation: Vec3; // радианы, Euler порядка YXZ: [pitch(x), yaw(y), roll(z)]
+	gait: 'idle' | 'walk' | 'fly';
+	stride: number; // пройденное расстояние (для фазы шага)
 }
 
 interface BehaviourContext {
-  index: number;             // номер экземпляра 0..count-1
-  count: number;
-  rng: Rng;                  // форк от seed диорамы, свой у каждого экземпляра
-  groundAt(x: number, z: number): number;   // y поверхности (верхний твёрдый + 1)
-  anchor(name: string): Vec3;
+	index: number; // номер экземпляра 0..count-1
+	count: number;
+	rng: Rng; // форк от seed диорамы, свой у каждого экземпляра
+	groundAt(x: number, z: number): number; // y поверхности (верхний твёрдый + 1)
+	anchor(name: string): Vec3;
 }
 ```
 
@@ -115,17 +142,17 @@ interface BehaviourContext {
 (`wander`, `flock`) внутри шагают фиксированным шагом 1/60 с от `t = 0`, кэшируя прогресс, и при
 запросе более раннего `t` пересчитывают с нуля.
 
-| Поведение | Параметры (по умолчанию) | Эффект |
-|---|---|---|
-| `spin` | `axis: 'x'\|'y'\|'z' = 'y'`, `speed` об/с `= 0.25` | `rotation[axis] += 2π·speed·t` |
-| `bob` | `amp = 0.25`, `period = 3` с | `position.y += amp·sin(2πt/period + φ)`, φ из rng |
-| `sway` | `axis: 'x'\|'z' = 'z'`, `angle = 5`°, `period = 4` | `rotation[axis] += angle·sin(2πt/period + φ)` |
-| `orbit` | `center: Point`, `radius`, `speed = 2` ед/с, `clockwise = false` | позиция на окружности, yaw по касательной; `[x,z]`-центр — по земле |
-| `keyframes` | `frames: {t, position?, rotation?}[]`, `loop = true` | линейная интерполяция; позиции абсолютные |
-| `walkPath` | `points: Point[]` (≥ 2), `speed = 1` ед/с, `loop: true \| 'pingpong' = true`, `pause = 0` с в каждой точке | движение по ломаной, yaw по сегменту, y по земле для `[x,z]`-точек, `gait` walk/idle, `stride` растёт |
-| `wander` | `area: [x0,z0,x1,z1]`, `speed = 0.8`, `pause: [min,max] = [1,3]` | случайные точки в зоне (по rng), идёт и стоит; по земле |
-| `flock` | `center: Point`, `radius`, `speed = 4` | boids на всех `count` экземплярах сущности сразу; держатся в сфере радиуса `radius` вокруг центра, `gait: 'fly'`, yaw/pitch по скорости |
-| `custom` | `(pose, t, ctx) => void` | произвольная правка позы |
+| Поведение   | Параметры (по умолчанию)                                                                                   | Эффект                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `spin`      | `axis: 'x'\|'y'\|'z' = 'y'`, `speed` об/с `= 0.25`                                                         | `rotation[axis] += 2π·speed·t`                                                                                                          |
+| `bob`       | `amp = 0.25`, `period = 3` с                                                                               | `position.y += amp·sin(2πt/period + φ)`, φ из rng                                                                                       |
+| `sway`      | `axis: 'x'\|'z' = 'z'`, `angle = 5`°, `period = 4`                                                         | `rotation[axis] += angle·sin(2πt/period + φ)`                                                                                           |
+| `orbit`     | `center: Point`, `radius`, `speed = 2` ед/с, `clockwise = false`                                           | позиция на окружности, yaw по касательной; `[x,z]`-центр — по земле                                                                     |
+| `keyframes` | `frames: {t, position?, rotation?}[]`, `loop = true`                                                       | линейная интерполяция; позиции абсолютные                                                                                               |
+| `walkPath`  | `points: Point[]` (≥ 2), `speed = 1` ед/с, `loop: true \| 'pingpong' = true`, `pause = 0` с в каждой точке | движение по ломаной, yaw по сегменту, y по земле для `[x,z]`-точек, `gait` walk/idle, `stride` растёт                                   |
+| `wander`    | `area: [x0,z0,x1,z1]`, `speed = 0.8`, `pause: [min,max] = [1,3]`                                           | случайные точки в зоне (по rng), идёт и стоит; по земле                                                                                 |
+| `flock`     | `center: Point`, `radius`, `speed = 4`                                                                     | boids на всех `count` экземплярах сущности сразу; держатся в сфере радиуса `radius` вокруг центра, `gait: 'fly'`, yaw/pitch по скорости |
+| `custom`    | `(pose, t, ctx) => void`                                                                                   | произвольная правка позы                                                                                                                |
 
 Порядок применения: базовая поза из `at`/`rotate` → поведения по порядку. Позиционные поведения
 (`walkPath`, `wander`, `orbit`, `flock`, `keyframes` с позициями) **задают** позицию и yaw;
@@ -161,14 +188,14 @@ rig({
 
 ## 5. Префабы этапа 2
 
-| Префаб | Тип | Scale | Размер | Параметры | Якоря |
-|---|---|---|---|---|---|
-| `villager` | rig biped | 0.25 | ~9 вокселей (≈2.25 ед.) | `shirt, pants, skin, hair, rng` | — |
-| `cat` | rig quadruped | 0.25 | ~6 в длину | `color, rng` | — |
-| `bird` | rig bird | 0.25 | ~4 в размахе | `color, rng` | — |
-| `windmill` | модель (статичная, для `w.place`) | 1 | ~9×16×9 | `walls, roof, rng` | `hub`, `door` |
-| `windmillBlades` | модель (сущность) | 1 | ~15×15×1 | `color` | pivot в центре |
-| `boat` | модель (сущность) | 0.5 | ~10×4×5 | `color` | — |
+| Префаб           | Тип                               | Scale | Размер                  | Параметры                       | Якоря          |
+| ---------------- | --------------------------------- | ----- | ----------------------- | ------------------------------- | -------------- |
+| `villager`       | rig biped                         | 0.25  | ~9 вокселей (≈2.25 ед.) | `shirt, pants, skin, hair, rng` | —              |
+| `cat`            | rig quadruped                     | 0.25  | ~6 в длину              | `color, rng`                    | —              |
+| `bird`           | rig bird                          | 0.25  | ~4 в размахе            | `color, rng`                    | —              |
+| `windmill`       | модель (статичная, для `w.place`) | 1     | ~9×16×9                 | `walls, roof, rng`              | `hub`, `door`  |
+| `windmillBlades` | модель (сущность)                 | 1     | ~15×15×1                | `color`                         | pivot в центре |
+| `boat`           | модель (сущность)                 | 0.5   | ~10×4×5                 | `color`                         | —              |
 
 Существующий префаб `house` получает якорь `door` (перед дверью, на уровне земли), чтобы маршруты
 могли ссылаться на `<name>.door`.
@@ -186,10 +213,30 @@ rig({
 В `src/engine/types.ts` появляются интерфейсы, которые движок потребляет, а SDK реализует:
 
 ```ts
-interface VoxelModelData { size: Vec3; data: Uint8Array; materials: Material[]; scale: number; pivot: Vec3; }
-interface EntityPartSpec { name: string; model: VoxelModelData; parent: number; attach: Vec3; } // attach — в единицах мира относительно pivot родителя
-interface EntityPose { position: Vec3; rotation: Vec3; lift: number; parts: Vec3[]; }       // parts[i] — поворот части i
-interface EntityInstance { id: string; parts: EntityPartSpec[]; pose(t: number): EntityPose; }
+interface VoxelModelData {
+	size: Vec3;
+	data: Uint8Array;
+	materials: Material[];
+	scale: number;
+	pivot: Vec3;
+}
+interface EntityPartSpec {
+	name: string;
+	model: VoxelModelData;
+	parent: number;
+	attach: Vec3;
+} // attach — в единицах мира относительно pivot родителя
+interface EntityPose {
+	position: Vec3;
+	rotation: Vec3;
+	lift: number;
+	parts: Vec3[];
+} // parts[i] — поворот части i
+interface EntityInstance {
+	id: string;
+	parts: EntityPartSpec[];
+	pose(t: number): EntityPose;
+}
 ```
 
 - SDK: `createEntityRuntime(entities, { seed, anchors, groundAt }): EntityInstance[]` — разворачивает
@@ -258,6 +305,7 @@ interface EntityInstance { id: string; parts: EntityPartSpec[]; pose(t: number):
 ## 13. Тестирование
 
 `bun test`:
+
 - поведения: позы в заданные `t` (spin/bob/sway/orbit/keyframes/walkPath), loop/pingpong/pause,
   yaw по сегменту, y по `groundAt`-заглушке, точки-якоря;
 - `wander`/`flock`: детерминизм по seed, независимость позы от последовательности запросов `t`,

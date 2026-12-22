@@ -1,8 +1,7 @@
 import type { Material, MaterialKind } from '../engine/types.ts';
 
 export type MaterialInput =
-	| string
-	| { color: string; emissive?: number; kind?: MaterialKind; vary?: number };
+	string | { color: string; emissive?: number; kind?: MaterialKind; vary?: number };
 
 export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 

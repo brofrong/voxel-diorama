@@ -3,8 +3,7 @@ import type { SkyConfig, SkyKind, TimeConfig, TimeOfDay } from '../../engine/typ
 import { HEX_COLOR } from '../materials.ts';
 
 export type TimeInput =
-	| { fixed: TimeOfDay }
-	| { start?: number | TimeOfDay; speed?: number; cycle?: number };
+	{ fixed: TimeOfDay } | { start?: number | TimeOfDay; speed?: number; cycle?: number };
 
 export type SkyInput = SkyKind | { kind: SkyKind; color?: string };
 

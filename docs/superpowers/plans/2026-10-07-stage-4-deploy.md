@@ -53,10 +53,12 @@ CLAUDE.md, .claude/skills/new-diorama/SKILL.md                                  
 ### Task 1: Проверка окружения сборки
 
 **Files:**
+
 - Create: `scripts/lib/build-env.ts`, `scripts/lib/build-env.test.ts`
 - Modify: `scripts/bake-all.ts`, `package.json`
 
 **Interfaces:**
+
 - Produces: `checkBuildEnv(env: Record<string, string | undefined>): { origin: string; base: string }` — бросает `Error` с русским текстом.
 
 - [ ] **Step 1: Падающие тесты** — `scripts/lib/build-env.test.ts`:
@@ -66,7 +68,9 @@ import { expect, test } from 'bun:test';
 import { checkBuildEnv } from './build-env.ts';
 
 test('корректное окружение', () => {
-	expect(checkBuildEnv({ SITE_ORIGIN: 'https://brofrong.github.io', BASE_PATH: '/voxel-diorama' })).toEqual({
+	expect(
+		checkBuildEnv({ SITE_ORIGIN: 'https://brofrong.github.io', BASE_PATH: '/voxel-diorama' }),
+	).toEqual({
 		origin: 'https://brofrong.github.io',
 		base: '/voxel-diorama',
 	});
@@ -81,14 +85,21 @@ test('нет SITE_ORIGIN — понятная ошибка', () => {
 });
 
 test('неверный SITE_ORIGIN', () => {
-	for (const bad of ['brofrong.github.io', 'https://brofrong.github.io/', 'https://x.io/path', 'ftp://x.io']) {
+	for (const bad of [
+		'brofrong.github.io',
+		'https://brofrong.github.io/',
+		'https://x.io/path',
+		'ftp://x.io',
+	]) {
 		expect(() => checkBuildEnv({ SITE_ORIGIN: bad })).toThrow('SITE_ORIGIN');
 	}
 });
 
 test('неверный BASE_PATH', () => {
 	for (const bad of ['voxel-diorama', '/voxel-diorama/', '/', '/a b']) {
-		expect(() => checkBuildEnv({ SITE_ORIGIN: 'https://x.io', BASE_PATH: bad })).toThrow('BASE_PATH');
+		expect(() => checkBuildEnv({ SITE_ORIGIN: 'https://x.io', BASE_PATH: bad })).toThrow(
+			'BASE_PATH',
+		);
 	}
 	expect(checkBuildEnv({ SITE_ORIGIN: 'https://x.io', BASE_PATH: '' }).base).toBe('');
 	expect(checkBuildEnv({ SITE_ORIGIN: 'https://x.io', BASE_PATH: '/a/b-c' }).base).toBe('/a/b-c');
@@ -104,7 +115,10 @@ const ORIGIN_RE = /^https?:\/\/[^/\s]+$/;
 const BASE_RE = /^(\/[A-Za-z0-9._~-]+)+$/;
 
 /** Проверяет переменные продакшен-сборки до запекания. Бросает понятную ошибку. */
-export function checkBuildEnv(env: Record<string, string | undefined>): { origin: string; base: string } {
+export function checkBuildEnv(env: Record<string, string | undefined>): {
+	origin: string;
+	base: string;
+} {
 	const origin = env.SITE_ORIGIN;
 	if (!origin) {
 		throw new Error(
@@ -116,7 +130,9 @@ export function checkBuildEnv(env: Record<string, string | undefined>): { origin
 	}
 	const base = env.BASE_PATH ?? '';
 	if (base !== '' && !BASE_RE.test(base)) {
-		throw new Error(`BASE_PATH="${base}": ожидается пусто или /сегмент без / в конце (например /voxel-diorama)`);
+		throw new Error(
+			`BASE_PATH="${base}": ожидается пусто или /сегмент без / в конце (например /voxel-diorama)`,
+		);
 	}
 	return { origin, base };
 }
@@ -163,10 +179,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 2: Версии по хешу содержимого
 
 **Files:**
+
 - Create: `src/lib/server/version.ts`, `src/lib/server/version.test.ts`
 - Modify: `src/lib/server/thumbs.ts`, `src/lib/server/thumbs.test.ts`, `src/lib/types.ts`, `src/lib/server/dioramas.ts`
 
 **Interfaces:**
+
 - Produces: `contentVersion(file: string): string | null`; `thumbUrl(slug, staticDir?): string | null` → `/thumbs/<slug>.webp?v=<10hex>`; `worldPath(slug, staticDir?): string` → `/baked/<slug>.vxb?v=<10hex>` или `/baked/<slug>.vxb`; `CardData.world: string`.
 
 - [ ] **Step 1: Падающие тесты**
@@ -257,8 +275,8 @@ export function worldPath(slug: string, staticDir = 'static'): string {
 `src/lib/types.ts`, в `CardData`:
 
 ```ts
-	/** Путь запечённого мира (без base), с версией по содержимому после bake-all. */
-	world: string;
+/** Путь запечённого мира (без base), с версией по содержимому после bake-all. */
+world: string;
 ```
 
 `src/lib/server/dioramas.ts`: импорт `worldPath`; в `toCard` — `world: worldPath(slug),`.
@@ -280,10 +298,12 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 3: Сайт на подпути
 
 **Files:**
+
 - Create: `src/lib/paths.ts`, `src/lib/paths.test.ts`
 - Modify: `vite.config.ts`, `src/lib/components/DioramaCard.svelte`, `src/lib/components/Viewer.svelte`, `src/routes/d/[slug]/+page.svelte`
 
 **Interfaces:**
+
 - Consumes: `CardData.thumb`, `CardData.world` (Task 2).
 - Produces: `withBase(path: string): string` (`path` начинается с `/`).
 
@@ -344,6 +364,7 @@ export function withBase(path: string): string {
 `src/lib/components/DioramaCard.svelte`: импорт `import { resolve } from '$app/paths';` и `import { withBase } from '#lib/paths.ts';`; `href={resolve('/d/[slug]', { slug: card.slug })}`; `src={withBase(card.thumb)}`.
 
 `src/lib/components/Viewer.svelte`:
+
 - импорты `resolve` из `$app/paths`, `withBase` из `#lib/paths.ts`;
 - `const worldUrl = (): string => (dev ? `/baked/${card.slug}.vxb?t=${Date.now()}` : withBase(card.world));` и все вызовы `worldUrl(…)` → `worldUrl()`;
 - `<a class="back" href={resolve('/')}>`;
@@ -380,9 +401,11 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 4: Проверка сборки и smoke живого сайта
 
 **Files:**
+
 - Create: `scripts/lib/site-check.ts`, `scripts/lib/site-check.test.ts`, `scripts/verify-build.ts`, `scripts/smoke.ts`
 
 **Interfaces:**
+
 - Consumes: `checkBuildEnv` (Task 1), `listSlugs` (`scripts/lib/dioramas.ts`).
 - Produces: `findRootPaths(html: string, base: string): string[]`, `checkOgImages(html: string, prefix: string): string[]`, `expectedFiles(slugs: string[]): string[]`, `fetchWithRetry(url, opts?): Promise<Response>`, `imageSources(html: string): string[]`.
 
@@ -390,23 +413,39 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 
 ```ts
 import { expect, test } from 'bun:test';
-import { checkOgImages, expectedFiles, fetchWithRetry, findRootPaths, imageSources } from './site-check.ts';
+import {
+	checkOgImages,
+	expectedFiles,
+	fetchWithRetry,
+	findRootPaths,
+	imageSources,
+} from './site-check.ts';
 
 test('findRootPaths: корневые пути без base — нарушения, относительные и с base — нет', () => {
-	const html = '<a href="/d/x">a</a><a href="./d/y">b</a><img src="/voxel-diorama/thumbs/x.webp"><link href="//cdn.io/a">';
+	const html =
+		'<a href="/d/x">a</a><a href="./d/y">b</a><img src="/voxel-diorama/thumbs/x.webp"><link href="//cdn.io/a">';
 	expect(findRootPaths(html, '/voxel-diorama')).toEqual(['/d/x']);
 	expect(findRootPaths(html, '')).toEqual([]);
 });
 
 test('checkOgImages: og:image должен быть абсолютным с адресом сайта', () => {
-	const ok = '<meta property="og:image" content="https://brofrong.github.io/voxel-diorama/thumbs/a.webp?v=1">';
+	const ok =
+		'<meta property="og:image" content="https://brofrong.github.io/voxel-diorama/thumbs/a.webp?v=1">';
 	const bad = '<meta property="og:image" content="/thumbs/a.webp">';
 	expect(checkOgImages(ok, 'https://brofrong.github.io/voxel-diorama/')).toEqual([]);
-	expect(checkOgImages(bad, 'https://brofrong.github.io/voxel-diorama/')).toEqual(['/thumbs/a.webp']);
+	expect(checkOgImages(bad, 'https://brofrong.github.io/voxel-diorama/')).toEqual([
+		'/thumbs/a.webp',
+	]);
 });
 
 test('expectedFiles: главная, страница и мир каждой диорамы', () => {
-	expect(expectedFiles(['a', 'b'])).toEqual(['index.html', 'd/a.html', 'baked/a.vxb', 'd/b.html', 'baked/b.vxb']);
+	expect(expectedFiles(['a', 'b'])).toEqual([
+		'index.html',
+		'd/a.html',
+		'baked/a.vxb',
+		'd/b.html',
+		'baked/b.vxb',
+	]);
 });
 
 test('imageSources: src картинок', () => {
@@ -426,9 +465,9 @@ test('fetchWithRetry: повторяет до 200, затем отдаёт от�
 
 test('fetchWithRetry: после всех попыток — ошибка с URL и статусом', async () => {
 	const fake = async () => new Response('', { status: 404 });
-	await expect(fetchWithRetry('https://x.io/a', { fetchFn: fake, delayMs: 1, attempts: 2 })).rejects.toThrow(
-		'https://x.io/a → 404',
-	);
+	await expect(
+		fetchWithRetry('https://x.io/a', { fetchFn: fake, delayMs: 1, attempts: 2 }),
+	).rejects.toThrow('https://x.io/a → 404');
 });
 ```
 
@@ -521,7 +560,8 @@ for (const file of htmlFiles(out)) {
 	const html = readFileSync(file, 'utf8');
 	const name = relative(out, file);
 	for (const p of findRootPaths(html, base)) problems.push(`${name}: путь от корня без base: ${p}`);
-	for (const p of checkOgImages(html, `${origin}${base}/`)) problems.push(`${name}: og:image не абсолютный: ${p}`);
+	for (const p of checkOgImages(html, `${origin}${base}/`))
+		problems.push(`${name}: og:image не абсолютный: ${p}`);
 }
 
 if (problems.length > 0) {
@@ -539,7 +579,9 @@ import { fetchWithRetry, imageSources } from './lib/site-check.ts';
 
 const site = process.argv[2];
 if (!site) {
-	console.error('использование: bun run scripts/smoke.ts https://brofrong.github.io/voxel-diorama/');
+	console.error(
+		'использование: bun run scripts/smoke.ts https://brofrong.github.io/voxel-diorama/',
+	);
 	process.exit(1);
 }
 const root = site.endsWith('/') ? site : `${site}/`;
@@ -590,6 +632,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 5: Workflow GitHub Pages
 
 **Files:**
+
 - Create: `.github/workflows/deploy.yml`
 
 - [ ] **Step 1: Workflow**
@@ -671,6 +714,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 ### Task 6: Документация
 
 **Files:**
+
 - Modify: `CLAUDE.md`, `.claude/skills/new-diorama/SKILL.md`
 
 - [ ] **Step 1: CLAUDE.md**
