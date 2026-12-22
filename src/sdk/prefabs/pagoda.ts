@@ -1,4 +1,4 @@
-import { type Model, type ModelBuilder, model } from '../builder/model.ts';
+import { type Model, model, type ModelBuilder } from '../builder/model.ts';
 
 export interface PagodaOptions {
 	/** Число ярусов 2..6. По умолчанию 4. */

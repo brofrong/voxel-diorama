@@ -13,12 +13,13 @@ import {
 	smoke,
 	sparks,
 	type Vec3,
-	type WorldBuilder,
 	walkPath,
 	wander,
+	type WorldBuilder,
 } from '#sdk';
+
 import { flame, flicker, puff, rise } from './fx.ts';
-import { CHIMNEY_TOP, HUT_SCALE, hut, hutWalk, STRIDE, yaga, yagaFly } from './hut.ts';
+import { CHIMNEY_TOP, hut, HUT_SCALE, hutWalk, STRIDE, yaga, yagaFly } from './hut.ts';
 
 const SIZE = 160;
 const HEIGHT = 128;

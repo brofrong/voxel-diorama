@@ -1,4 +1,4 @@
-import { type MaterialInput, type Model, type ModelBuilder, model, type Vec3 } from '#sdk';
+import { type MaterialInput, type Model, model, type ModelBuilder, type Vec3 } from '#sdk';
 
 /*
  * Набор скульптора для персонажей: голова-заготовка (череп, лицо, причёска) и мелкие кисти.

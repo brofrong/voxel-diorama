@@ -36,7 +36,9 @@
 
 <div class="panel" role="dialog" aria-label="Diorama settings">
 	<section>
-		<label class="title" for="hour">Time of day <span class="value">{formatHour(p.hour)}</span></label>
+		<label class="title" for="hour"
+			>Time of day <span class="value">{formatHour(p.hour)}</span></label
+		>
 		<input
 			id="hour"
 			type="range"
@@ -86,7 +88,8 @@
 	<section>
 		<span class="title" id="quality-label">
 			Quality
-			{#if p.quality === 'auto'}<span class="value">Auto · {QUALITY_NAMES[p.effectiveQuality]}</span>{/if}
+			{#if p.quality === 'auto'}<span class="value">Auto · {QUALITY_NAMES[p.effectiveQuality]}</span
+				>{/if}
 		</span>
 		<fieldset class="segmented" aria-labelledby="quality-label">
 			{#each QUALITY_OPTIONS as option (option.value)}
@@ -101,9 +104,27 @@
 	</section>
 
 	<section class="toggles">
-		<label><input type="checkbox" checked={p.particles} onchange={(e) => p.onParticles(e.currentTarget.checked)} /> Particles</label>
-		<label><input type="checkbox" checked={p.autoRotate} onchange={(e) => p.onAutoRotate(e.currentTarget.checked)} /> Auto-rotate</label>
-		<label><input type="checkbox" checked={p.showFps} onchange={(e) => p.onShowFps(e.currentTarget.checked)} /> FPS</label>
+		<label
+			><input
+				type="checkbox"
+				checked={p.particles}
+				onchange={(e) => p.onParticles(e.currentTarget.checked)}
+			/> Particles</label
+		>
+		<label
+			><input
+				type="checkbox"
+				checked={p.autoRotate}
+				onchange={(e) => p.onAutoRotate(e.currentTarget.checked)}
+			/> Auto-rotate</label
+		>
+		<label
+			><input
+				type="checkbox"
+				checked={p.showFps}
+				onchange={(e) => p.onShowFps(e.currentTarget.checked)}
+			/> FPS</label
+		>
 	</section>
 
 	<section class="fly">
@@ -120,7 +141,10 @@
 			aria-label="Flight speed"
 			oninput={(e) => p.onFlySpeed(Number(e.currentTarget.value))}
 		/>
-		<p class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — fly, <kbd>Space</kbd> / <kbd>Shift</kbd> — up / down</p>
+		<p class="hint">
+			<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — fly, <kbd>Space</kbd> / <kbd>Shift</kbd> — up
+			/ down
+		</p>
 	</section>
 
 	<button type="button" class="reset" onclick={p.onReset}>Reset to diorama defaults</button>

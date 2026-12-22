@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { AtmosphereContext, Vec3 } from '../../engine/types.ts';
 import { pointLight } from './lights.ts';
 import { fireflies, fountain, PARTICLE_TEMPLATES, pour, smoke, snow } from './particles.ts';

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { flickerFactor, lightIntensity } from './light-math.ts';
 
 const spec = { intensity: 2, flicker: false, nightOnly: false, seed: 3 };

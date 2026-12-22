@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+
 import { SLUG_RE } from '#sdk';
+
 import { DIORAMAS_DIR, ROOT, today } from './lib/dioramas.ts';
 
 const [slug, ...titleParts] = process.argv.slice(2);

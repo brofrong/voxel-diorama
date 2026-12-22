@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { isSkyInput, isTimeInput, normalizeSky, normalizeTime } from './config.ts';
 
 describe('time', () => {

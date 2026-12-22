@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+
 import { dioramaDev } from './vite/diorama-dev.ts';
 import { thumbnailDev } from './vite/thumbnail.ts';
 

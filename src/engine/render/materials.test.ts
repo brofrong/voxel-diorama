@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { createVoxelMaterial } from './materials.ts';
 import { createAtmosphereUniforms } from './uniforms.ts';
 

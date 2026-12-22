@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+
 import { CHUNK, PAD_VOLUME, padIndex } from './constants.ts';
-import { type MeshData, meshChunk } from './mesher.ts';
+import { meshChunk, type MeshData } from './mesher.ts';
 import { buildPaletteLUT } from './palette.ts';
 
 const lut = buildPaletteLUT([

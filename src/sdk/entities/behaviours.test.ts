@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { createRng } from '../rng.ts';
 import { bob, custom, keyframes, orbit, spin, sway } from './behaviours.ts';
 import {

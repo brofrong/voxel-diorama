@@ -1,5 +1,6 @@
-import { limbs, type ModelBuilder, model, type Rig, rig, type Vec3 } from '#sdk';
-import { arm, head, jagged, type Palette, paintFront } from './kit.ts';
+import { limbs, model, type ModelBuilder, type Rig, rig, type Vec3 } from '#sdk';
+
+import { arm, head, jagged, paintFront, type Palette } from './kit.ts';
 
 /*
  * Команда «Lucky Narwhal» — каждый персонаж слеплен отдельно: своё лицо, причёска, костюм,

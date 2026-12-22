@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { modelIndex } from '../builder/model.ts';
 import { campfire, house, lantern } from './index.ts';
 

@@ -28,6 +28,7 @@ import {
 	RedFormat,
 	Vector3,
 } from 'three/webgpu';
+
 import type { AtmosphereUniforms, FloatUniform, Vec3Uniform } from '../render/uniforms.ts';
 import type { EmitterSpec, Vec3 } from '../types.ts';
 import { instanceCount } from './math.ts';

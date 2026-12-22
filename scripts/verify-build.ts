@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+
 import { checkBuildEnv } from './lib/build-env.ts';
 import { listSlugs, ROOT } from './lib/dioramas.ts';
 import { checkOgImages, expectedFiles, findRootPaths } from './lib/site-check.ts';

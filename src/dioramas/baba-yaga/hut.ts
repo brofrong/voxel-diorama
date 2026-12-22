@@ -1,4 +1,4 @@
-import { type Behaviour, custom, limbs, type ModelBuilder, model, type Rig, rig } from '#sdk';
+import { type Behaviour, custom, limbs, model, type ModelBuilder, type Rig, rig } from '#sdk';
 
 const TAU = Math.PI * 2;
 const rad = (deg: number): number => (deg * Math.PI) / 180;

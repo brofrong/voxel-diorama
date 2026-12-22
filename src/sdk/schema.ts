@@ -1,4 +1,5 @@
 import { z } from 'zod';
+
 import type { SceneConfig, Vec3 } from '../engine/types.ts';
 import { MAX_MATERIALS } from '../engine/voxel/constants.ts';
 import { ANCHOR_REF_RE } from './anchors.ts';

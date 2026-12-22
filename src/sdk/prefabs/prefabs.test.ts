@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { Model } from '../builder/model.ts';
 import { modelIndex } from '../builder/model.ts';
 import { createRng } from '../rng.ts';

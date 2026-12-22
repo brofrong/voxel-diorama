@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import type { VoxelModelData } from '../types.ts';
 import { meshModel } from './model-mesh.ts';
 

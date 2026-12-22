@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { Vec3 } from '../types.ts';
 import { clampPan, type FlyKey, flyKeyOf, flyVelocity, keyAllowed } from './fly.ts';
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { buildHeightmap } from '../../engine/voxel/heightmap.ts';
 import { WorldBuilder } from '../builder/world-builder.ts';
 import { normalizeMaterial } from '../materials.ts';

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { listSlugs, loadDiorama, today } from './dioramas.ts';
 
 test('today форматирует локальную дату как YYYY-MM-DD', () => {

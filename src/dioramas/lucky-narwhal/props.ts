@@ -1,4 +1,5 @@
-import { type Model, type ModelBuilder, model, type Rig, rig, type Vec3 } from '#sdk';
+import { type Model, model, type ModelBuilder, type Rig, rig, type Vec3 } from '#sdk';
+
 import type { Palette } from './kit.ts';
 
 /*

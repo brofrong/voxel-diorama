@@ -141,7 +141,7 @@ export function meshChunk(padded: Uint8Array, lut: PaletteLUT, origin: Vec3): Ch
 
 				// 2. Жадное слияние прямоугольников.
 				for (let b = 0; b < CHUNK; b++) {
-					for (let a = 0; a < CHUNK; ) {
+					for (let a = 0; a < CHUNK;) {
 						const key = mask[a + b * CHUNK];
 						if (key === 0) {
 							a++;

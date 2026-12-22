@@ -21,6 +21,7 @@ import {
 	vec3,
 } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
+
 import type { BaseStyle } from '../types.ts';
 import type { AtmosphereUniforms } from './uniforms.ts';
 

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { Vec3 } from '../../engine/types.ts';
 import { model } from '../builder/model.ts';
-import { poseRig, type RigPartInput, rig } from './rig.ts';
+import { poseRig, rig, type RigPartInput } from './rig.ts';
 import { toRadians } from './types.ts';
 
 const block = (size: Vec3, pivot: Vec3) =>

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+
 import { PAD_VOLUME, padIndex } from './constants.ts';
 import { MesherPool } from './mesher-pool.ts';
 import { buildPaletteLUT } from './palette.ts';

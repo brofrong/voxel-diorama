@@ -22,6 +22,7 @@ import {
 	Vector3,
 	type WebGPURenderer,
 } from 'three/webgpu';
+
 import {
 	directionalLight,
 	emissiveScale,

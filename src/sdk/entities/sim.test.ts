@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { createRng } from '../rng.ts';
 import { flock, wander } from './sim.ts';
 import type { Behaviour, BehaviourContext, Pose, PoseFn } from './types.ts';

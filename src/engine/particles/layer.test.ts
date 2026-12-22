@@ -1,5 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
+
 import { InstancedMesh } from 'three/webgpu';
+
 import { createAtmosphereUniforms } from '../render/uniforms.ts';
 import type { EmitterSpec } from '../types.ts';
 import { ParticleLayer } from './layer.ts';

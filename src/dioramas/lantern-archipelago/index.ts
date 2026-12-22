@@ -8,8 +8,8 @@ import {
 	pour,
 	prefabs,
 	type Vec3,
-	type WorldBuilder,
 	walkPath,
+	type WorldBuilder,
 } from '#sdk';
 
 const ISLE = { surface: 'isle-grass', soil: 'isle-soil', rock: 'isle-rock' } as const;

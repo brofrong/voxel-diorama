@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+
 	import { formatDate } from '#lib/format.ts';
 	import { withBase } from '#lib/paths.ts';
 	import type { CardData } from '#lib/types.ts';
-	import { resolve } from '$app/paths';
 
 	let { card }: { card: CardData } = $props();
 </script>

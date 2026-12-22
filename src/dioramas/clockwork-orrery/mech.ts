@@ -3,11 +3,12 @@ import {
 	limbs,
 	type MaterialInput,
 	type Model,
-	type ModelBuilder,
 	model,
+	type ModelBuilder,
 	type Rig,
 	rig,
 } from '#sdk';
+
 import { swirl } from './fx.ts';
 
 const TAU = Math.PI * 2;

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { affectsBake, parseBakedPath, slugFromChangedFile } from './diorama-dev.ts';
 import { hasThumbHeader, isWebp, parseThumbPath } from './thumbnail.ts';
 

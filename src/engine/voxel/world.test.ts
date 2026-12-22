@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { CHUNK, padIndex } from './constants.ts';
 import { VoxelWorld } from './world.ts';
 

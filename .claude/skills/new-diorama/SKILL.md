@@ -1,5 +1,4 @@
 ---
-
 name: new-diorama
 description: Use when the user asks to create, add or generate a new voxel diorama for the site (e.g. "сделай диораму …", "добавь диораму с …"). Covers concept, code, validation, visual review in the T3 preview and the card thumbnail.
 ---

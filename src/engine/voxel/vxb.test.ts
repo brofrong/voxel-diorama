@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { Material, Vec3 } from '../types.ts';
 import { CHUNK, CHUNK_VOLUME } from './constants.ts';
 import { decodeVxb, encodeVxb, VXB_VERSION, VxbError } from './vxb.ts';

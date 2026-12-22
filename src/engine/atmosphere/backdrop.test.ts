@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import type { BackdropConfig, Vec3 } from '../types.ts';
 import { backdropLayout, backdropMetrics } from './backdrop.ts';
 

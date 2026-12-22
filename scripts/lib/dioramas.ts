@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+
 import type { Diorama } from '#sdk';
 
 export const ROOT = resolve(import.meta.dir, '../..');

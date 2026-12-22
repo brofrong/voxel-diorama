@@ -30,6 +30,7 @@ import {
 	type Scene,
 	type WebGPURenderer,
 } from 'three/webgpu';
+
 import type { QualityPreset } from './quality.ts';
 
 /**

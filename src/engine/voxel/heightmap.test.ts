@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import type { Material } from '../types.ts';
 import { buildHeightmap } from './heightmap.ts';
 import { VoxelWorld } from './world.ts';

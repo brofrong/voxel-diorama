@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
+
 	import { fetchStars } from '#lib/client/stars.ts';
 	import { formatStars, GITHUB_URL } from '#lib/github.ts';
-	import { resolve } from '$app/paths';
 
 	let stars = $state<number | null>(null);
 
@@ -27,7 +28,10 @@
 		</svg>
 		<span>GitHub</span>
 		{#if stars !== null}
-			<span class="stars"><span aria-hidden="true">★</span> {formatStars(stars)}<span class="sr-only"> stars</span></span>
+			<span class="stars"
+				><span aria-hidden="true">★</span>
+				{formatStars(stars)}<span class="sr-only"> stars</span></span
+			>
 		{/if}
 	</a>
 </header>
@@ -52,9 +56,7 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 5px;
-		background:
-			linear-gradient(135deg, transparent 50%, rgb(0 0 0 / 0.25) 50%),
-			var(--accent);
+		background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / 0.25) 50%), var(--accent);
 		box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.2);
 	}
 	.github {
