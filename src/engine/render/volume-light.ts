@@ -1,15 +1,4 @@
-import {
-	clamp,
-	dot,
-	float,
-	length,
-	max,
-	mix,
-	saturate,
-	smoothstep,
-	texture3D,
-	uniform,
-} from 'three/tsl';
+import { clamp, dot, float, length, max, mix, saturate, smoothstep, texture3D } from 'three/tsl';
 import {
 	ClampToEdgeWrapping,
 	Data3DTexture,
@@ -22,7 +11,7 @@ import {
 
 import type { Vec3 } from '../types.ts';
 import { bounceDims, type LightVolume } from '../voxel/light-volume.ts';
-import type { AtmosphereUniforms } from './uniforms.ts';
+import { type AtmosphereUniforms, floatUniform, vec3Uniform } from './uniforms.ts';
 
 function volumeTexture(data: Uint8Array, dims: Vec3): Data3DTexture {
 	const texture = new Data3DTexture(data, dims[0], dims[1], dims[2]);
@@ -58,12 +47,14 @@ export class VolumeLight {
 	private readonly glow = texture3D(this.textures[0]);
 	private readonly flow = texture3D(this.textures[1]);
 	private readonly bounce = texture3D(this.textures[2]);
-	private readonly extent = uniform(new Vector3(1, 1, 1));
-	private readonly bounceExtent = uniform(new Vector3(1, 1, 1));
-	private readonly glowScale = uniform(0);
+	private readonly extent = vec3Uniform(new Vector3(1, 1, 1));
+	private readonly bounceExtent = vec3Uniform(new Vector3(1, 1, 1));
+	private readonly glowScale = floatUniform(0);
 	/** Отступ от грани в сторону воздуха, вокселей. */
-	private readonly offset = uniform(1);
-	private readonly present = uniform(0);
+	private readonly offset = floatUniform(1);
+	private readonly present = floatUniform(0);
+	/** Растёт со сменой текстур — см. `VoxelMaterial`. */
+	version = 0;
 
 	constructor(private readonly u: AtmosphereUniforms) {}
 
@@ -85,6 +76,7 @@ export class VolumeLight {
 		this.glowScale.value = v.glowScale;
 		this.offset.value = v.cell * 0.5;
 		this.present.value = volume ? 1 : 0;
+		this.version++;
 	}
 
 	/** Свет в точке: `sky` — видимость неба, `light` — поправка к рассеянному свету сцены. */

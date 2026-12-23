@@ -90,6 +90,18 @@ describe('createEntityRuntime', () => {
 		expect(inst.pose(0).lift).toBeGreaterThanOrEqual(1);
 	});
 
+	test('still: без animate модель неподвижна, а у biped своя походка', () => {
+		const list = createEntityRuntime(
+			entitiesOf([
+				{ model: box, at: [0, 0] },
+				{ model: box, at: [4, 4], animate: bob() },
+				{ rig: person(), at: [8, 8] },
+			]),
+			world,
+		);
+		expect(list.map((one) => one.still)).toEqual([true, false, false]);
+	});
+
 	test('детерминизм по seed', () => {
 		const make = () =>
 			createEntityRuntime(entitiesOf([{ model: box, at: [0, 0], animate: bob() }]), world)[0];

@@ -108,6 +108,8 @@ export function createEntityRuntime(
 				id: e.count > 1 ? `${label}[${i}]` : label,
 				parts: specs,
 				onClick: e.onClick ?? (e.rig?.skeleton === 'bird' ? 'scatter' : 'hop'),
+				// У biped, quadruped и bird есть своя походка — они живут и без `animate`.
+				still: e.animate.length === 0 && (!e.rig || e.rig.skeleton === 'custom'),
 				pose(t) {
 					const position: Vec3 = base
 						? [base.position[0], base.position[1], base.position[2]]

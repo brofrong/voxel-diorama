@@ -49,7 +49,6 @@ test('пресеты соответствуют таблице спека', () =
 		particles: 0.3,
 		waves: false,
 		aa: 'fxaa',
-		csm: false,
 	});
 	expect(QUALITY_PRESETS.medium).toMatchObject({
 		dpr: 1.5,
@@ -59,7 +58,6 @@ test('пресеты соответствуют таблице спека', () =
 		particles: 0.6,
 		waves: true,
 		aa: 'msaa2',
-		csm: false,
 	});
 	expect(QUALITY_PRESETS.high).toMatchObject({
 		dpr: 2,
@@ -69,6 +67,5 @@ test('пресеты соответствуют таблице спека', () =
 		particles: 1,
 		waves: true,
 		aa: 'fxaa',
-		csm: true,
 	});
 });

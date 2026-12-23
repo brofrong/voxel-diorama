@@ -1,5 +1,6 @@
 import type { Vec3 } from '../types.ts';
-import { CHUNK, KIND_SOLID, padIndex } from './constants.ts';
+import { gather } from './clusters.ts';
+import { CHUNK, KIND_SOLID, KIND_TAKEN, padIndex } from './constants.ts';
 import type { PaletteLUT } from './palette.ts';
 
 /**
@@ -123,13 +124,14 @@ export function meshChunk(padded: Uint8Array, lut: PaletteLUT, origin: Vec3): Ch
 						p[v] = b;
 						const A = padded[padIndex(p[0], p[1], p[2])];
 						let key = 0;
-						if (A !== 0) {
+						if (A !== 0 && kinds[A] !== KIND_TAKEN) {
 							q[0] = p[0];
 							q[1] = p[1];
 							q[2] = p[2];
 							q[d] += dir;
 							const B = padded[padIndex(q[0], q[1], q[2])];
-							const visible = B === 0 || (kinds[B] !== KIND_SOLID && B !== A);
+							const visible =
+								B === 0 || (kinds[B] < KIND_TAKEN && kinds[B] !== KIND_SOLID && B !== A);
 							if (visible) {
 								const su0 = solidAt(u, v, -1, 0);
 								const su1 = solidAt(u, v, 1, 0);
@@ -184,7 +186,9 @@ export function meshChunk(padded: Uint8Array, lut: PaletteLUT, origin: Vec3): Ch
 		}
 	}
 
-	return { opaque: builders[1].build(), water: builders[2].build(), glass: builders[3].build() };
+	const opaque = builders[1].build();
+	if (opaque) gather(opaque);
+	return { opaque, water: builders[2].build(), glass: builders[3].build() };
 }
 
 /** Буферы меша для передачи из воркера без копирования. */

@@ -10,6 +10,8 @@ export const KIND_EMPTY = 0;
 export const KIND_SOLID = 1;
 export const KIND_WATER = 2;
 export const KIND_GLASS = 3;
+/** Место занято вокселем другой сетки: своих граней нет, соседние за ним не видны. */
+export const KIND_TAKEN = 4;
 
 /** Индекс 0 — пустота, поэтому материалов не больше 255. */
 export const MAX_MATERIALS = 255;

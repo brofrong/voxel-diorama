@@ -141,6 +141,8 @@ export interface EntityInstance {
 	/** Реакция на клик (по умолчанию 'hop'). */
 	onClick?: ClickReaction;
 	pose(t: number): EntityPose;
+	/** Поза не зависит от времени: декорация, а не персонаж. */
+	still?: boolean;
 }
 
 /** Что известно о мире после декодирования `.vxb`. */

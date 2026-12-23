@@ -1,5 +1,3 @@
-import { Group } from 'three/webgpu';
-
 import { DayClock, TIME_SYNONYMS } from './atmosphere/daycycle.ts';
 import { foliageWeight, type Season, seasonWeights, snowfall } from './atmosphere/seasons.ts';
 import { EntityLayer } from './entities/layer.ts';
@@ -15,6 +13,7 @@ import { FlyInput, flyVelocity } from './render/fly.ts';
 import { FpsMeter } from './render/fps.ts';
 import { createWorldMaterials } from './render/materials.ts';
 import { PaletteAtlas } from './render/palette-atlas.ts';
+import { QuadStore } from './render/quad-store.ts';
 import {
 	type DeviceCaps,
 	lowerQuality,
@@ -25,6 +24,7 @@ import { backendName, createRenderer } from './render/renderer.ts';
 import { Stage } from './render/stage.ts';
 import { createAtmosphereUniforms } from './render/uniforms.ts';
 import { VolumeLight } from './render/volume-light.ts';
+import { VoxelGroup } from './render/voxel-group.ts';
 import type {
 	AtmosphereFactory,
 	AtmosphereSpec,
@@ -39,7 +39,6 @@ import type {
 	Vec3,
 	WorldContext,
 } from './types.ts';
-import { DETAIL } from './voxel/constants.ts';
 import { buildHeightmap, surfaceBelow } from './voxel/heightmap.ts';
 import type { LightVolume } from './voxel/light-volume.ts';
 import { MesherPool } from './voxel/mesher-pool.ts';
@@ -191,10 +190,12 @@ export async function mountDiorama(
 ): Promise<DioramaController> {
 	const renderer = await createRenderer(canvas);
 	const uniforms = createAtmosphereUniforms();
-	const stage = new Stage(renderer, config, uniforms);
 	const palette = new PaletteAtlas();
 	const volume = new VolumeLight(uniforms);
-	const materials = createWorldMaterials({ uniforms, palette, volume });
+	const quads = new QuadStore();
+	const shading = { uniforms, palette, volume, quads };
+	const stage = new Stage(renderer, config, shading);
+	const materials = createWorldMaterials(shading);
 	const capture = options.fixedTime !== undefined;
 	const clock = new DayClock(config.time);
 	// В режиме скриншота часы не идут (advance не вызывается) — час стоит на time.start,
@@ -415,7 +416,7 @@ export async function mountDiorama(
 		if (entityFactory && worldContext) {
 			try {
 				instances = entityFactory(worldContext);
-				layer = new EntityLayer([...instances], materials, palette);
+				layer = new EntityLayer([...instances], materials, palette, quads);
 				stage.scene.add(layer.group);
 				layer.update(animTime);
 			} catch (error) {
@@ -435,7 +436,7 @@ export async function mountDiorama(
 		pool?.dispose();
 		const meshPool = new MesherPool(buildPaletteLUT(list));
 		pool = meshPool;
-		const target = progressive ? stage.world : new Group();
+		const target = progressive ? stage.world : new VoxelGroup();
 		// Палитру и свет меняем вместе с мешем: иначе старый мир мигнёт чужими цветами.
 		const dress = (): void => {
 			palette.setWorld(list);
@@ -443,11 +444,11 @@ export async function mountDiorama(
 		};
 		if (progressive) dress();
 		try {
-			await meshWorld(world, meshPool, target, materials, (f) => {
+			await meshWorld(world, meshPool, target, materials, quads, (f) => {
 				invalidate();
 				report?.(0.5 + 0.5 * f);
 			});
-			if (detail) await meshWorld(detail, meshPool, target, materials, undefined, 1 / DETAIL);
+			if (detail) await meshWorld(detail, meshPool, target, materials, quads, undefined, world);
 		} finally {
 			// Воркеры нужны только на время мешинга.
 			meshPool.dispose();
@@ -585,6 +586,7 @@ export async function mountDiorama(
 		for (const material of Object.values(materials)) material.dispose();
 		palette.dispose();
 		volume.dispose();
+		quads.dispose();
 		void renderer.dispose();
 	};
 
@@ -705,7 +707,7 @@ export async function mountDiorama(
 		},
 		setOutputSize(size) {
 			output = size;
-			if (!size) renderer.setPixelRatio(Math.min(window.devicePixelRatio, stage.preset.dpr));
+			if (!size) stage.applyPixelRatio();
 			resize();
 		},
 		advance(dt) {
@@ -718,7 +720,6 @@ export async function mountDiorama(
 			quality = 0.9,
 			type = 'image/webp',
 		} = {}) {
-			const previousRatio = renderer.getPixelRatio();
 			const previousLevel = stage.quality;
 			if (type === 'image/png' && previousLevel !== 'high') setLevel('high');
 			// Снимок посреди сборки показал бы пустоту — на кадр собираем мир целиком.
@@ -739,7 +740,7 @@ export async function mountDiorama(
 			} finally {
 				uniforms.assembly.value = assembly;
 				if (stage.quality !== previousLevel) setLevel(previousLevel);
-				renderer.setPixelRatio(previousRatio);
+				stage.applyPixelRatio();
 				resize();
 			}
 		},

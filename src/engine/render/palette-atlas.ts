@@ -13,6 +13,8 @@ const WIDTH = 512;
  */
 export class PaletteAtlas {
 	readonly texture: DataTexture;
+	/** Растёт со сменой цветов — см. `VoxelMaterial`. */
+	version = 0;
 	private readonly data = new Float32Array(WIDTH * ROWS * 4);
 	private readonly rows = new Map<string, number>();
 	private next = 1;
@@ -22,6 +24,7 @@ export class PaletteAtlas {
 		this.texture.magFilter = NearestFilter;
 		this.texture.minFilter = NearestFilter;
 		this.texture.needsUpdate = true;
+		this.version++;
 	}
 
 	setWorld(materials: readonly Material[]): void {
@@ -59,6 +62,7 @@ export class PaletteAtlas {
 			this.data[at + 5] = foliageWeight(material);
 		});
 		this.texture.needsUpdate = true;
+		this.version++;
 	}
 
 	dispose(): void {

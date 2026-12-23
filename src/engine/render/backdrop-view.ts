@@ -5,7 +5,7 @@ import {
 	Group,
 	InstancedMesh,
 	Matrix4,
-	MeshStandardNodeMaterial,
+	MeshLambertNodeMaterial,
 	Quaternion,
 	type Scene,
 	Vector3,
@@ -27,7 +27,7 @@ export interface BackdropView {
 function boxes(
 	list: BackdropBox[],
 	geometry: BoxGeometry,
-	material: MeshStandardNodeMaterial,
+	material: MeshLambertNodeMaterial,
 ): InstancedMesh | null {
 	if (list.length === 0) return null;
 	const mesh = new InstancedMesh(geometry, material, list.length);
@@ -60,14 +60,13 @@ export function createBackdropView(
 	const geometry = new BoxGeometry(1, 1, 1);
 	// Облака подсвечены изнутри — иначе теневые бока выходят грязно-серыми.
 	const glow = uniform(0.35);
-	const cloudMaterial = new MeshStandardNodeMaterial({ color: '#ffffff', roughness: 1 });
+	const cloudMaterial = new MeshLambertNodeMaterial({ color: '#ffffff' });
 	const tint = uniform(new Color('#ffffff'));
 	cloudMaterial.emissiveNode = tint.mul(glow);
-	const mountainMaterial = new MeshStandardNodeMaterial({
+	const mountainMaterial = new MeshLambertNodeMaterial({
 		color: config.mountainColor ?? DEFAULT_MOUNTAIN,
-		roughness: 1,
 	});
-	const snowMaterial = new MeshStandardNodeMaterial({ color: '#f4f6fb', roughness: 1 });
+	const snowMaterial = new MeshLambertNodeMaterial({ color: '#f4f6fb' });
 
 	const meshes = [
 		[boxes(layout.clouds, geometry, cloudMaterial), drifting],

@@ -4,12 +4,18 @@ import type { Node } from 'three/webgpu';
 
 import { createVoxelMaterial } from './materials.ts';
 import { PaletteAtlas } from './palette-atlas.ts';
+import { QuadStore } from './quad-store.ts';
 import { createAtmosphereUniforms } from './uniforms.ts';
 import { VolumeLight } from './volume-light.ts';
 
 const shading = () => {
 	const uniforms = createAtmosphereUniforms();
-	return { uniforms, palette: new PaletteAtlas(), volume: new VolumeLight(uniforms) };
+	return {
+		uniforms,
+		palette: new PaletteAtlas(),
+		volume: new VolumeLight(uniforms),
+		quads: new QuadStore(),
+	};
 };
 
 const uses = (root: Node | null, target: unknown): boolean => {

@@ -1,5 +1,6 @@
+import { PATCH_SCALE, patchNoise } from '../engine/voxel/patches.ts';
 import type { LiveMaterials, LiveScene } from './live.ts';
-import { hash, perlin } from './noise.ts';
+import { voxelHash } from './noise.ts';
 import { linear } from './scene.ts';
 
 const RUST = linear('#c23a12');
@@ -45,9 +46,9 @@ export function surfaceColor(
 		out[2] = b;
 		return;
 	}
-	const h1 = hash(cx + hash(cy + hash(cz) * 65536) * 65536);
-	const h2 = hash(h1 * 65536 + 17);
-	const patch = perlin(cx * 0.09, cy * 0.09, cz * 0.09);
+	const h1 = voxelHash(cx, cy, cz);
+	const h2 = (h1 * 4096) % 1;
+	const patch = patchNoise(cx * PATCH_SCALE, cy * PATCH_SCALE, cz * PATCH_SCALE);
 	const shade = Math.max(0, 1 + vary * ((h1 - 0.5) * 1.6 + patch * 0.9));
 	const warm = vary * (h2 - 0.5 + patch * 0.4) * 0.5;
 	r *= shade * (1 + warm);

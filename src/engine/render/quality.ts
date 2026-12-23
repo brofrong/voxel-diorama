@@ -10,8 +10,6 @@ export interface QualityPreset {
 	particles: number;
 	waves: boolean;
 	aa: 'fxaa' | 'msaa2';
-	/** Каскадные тени для больших диорам. */
-	csm: boolean;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
@@ -23,7 +21,6 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
 		particles: 0.3,
 		waves: false,
 		aa: 'fxaa',
-		csm: false,
 	},
 	medium: {
 		dpr: 1.5,
@@ -33,7 +30,6 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
 		particles: 0.6,
 		waves: true,
 		aa: 'msaa2',
-		csm: false,
 	},
 	high: {
 		dpr: 2,
@@ -44,12 +40,8 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
 		waves: true,
 		// GTAO (r186) читает глубину через textureGather — с MSAA-глубиной несовместим.
 		aa: 'fxaa',
-		csm: true,
 	},
 };
-
-/** Каскадные тени включаются, если сторона диорамы больше этого. */
-export const CSM_MIN_SPAN = 128;
 
 export interface DeviceCaps {
 	backend: 'webgpu' | 'webgl2';

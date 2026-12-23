@@ -1,40 +1,58 @@
 import {
+	cameraViewMatrix,
 	color,
+	context,
 	cos,
 	dot,
 	float,
 	floor,
+	Fn,
 	fract,
 	hash,
+	If,
 	int,
 	ivec2,
 	max,
 	mix,
 	modelWorldMatrix,
-	mx_noise_float,
 	normalize,
 	normalView,
 	oneMinus,
+	positionLocal,
 	positionViewDirection,
 	pow,
 	saturate,
 	smoothstep,
 	step,
+	texture3D,
 	textureLoad,
 	transformNormalToView,
-	varying,
+	uint,
+	vec2,
 	vec3,
 	vec4,
 } from 'three/tsl';
-import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import {
+	Data3DTexture,
+	LinearFilter,
+	MeshLambertNodeMaterial,
+	MeshStandardNodeMaterial,
+	type Node,
+	type NodeMaterial,
+	RedFormat,
+	RepeatWrapping,
+} from 'three/webgpu';
 
 import type { BaseStyle } from '../types.ts';
+import { PATCH_PERIOD, PATCH_SCALE, patchTexels } from '../voxel/patches.ts';
 import type { PaletteAtlas } from './palette-atlas.ts';
-import { quadNodes } from './quads.ts';
+import type { QuadStore } from './quad-store.ts';
+import { quadNodes, type QuadPixel } from './quads.ts';
 import type { AtmosphereUniforms } from './uniforms.ts';
 import type { VolumeLight } from './volume-light.ts';
 
 export type VoxelLayer = 'opaque' | 'water' | 'glass';
+export type VoxelMaterial = MeshLambertNodeMaterial | MeshStandardNodeMaterial;
 
 const WAVE_AMPLITUDE = 0.08;
 
@@ -44,12 +62,36 @@ const fresnel = () => pow(oneMinus(saturate(dot(normalView, positionViewDirectio
 const SNOW = '#eef4ff';
 const ICE = '#cfe6f5';
 
+let patchTexture: Data3DTexture | null = null;
+
+/** Куб шума — один на страницу. */
+function patches(): Data3DTexture {
+	if (patchTexture) return patchTexture;
+	const { data, size } = patchTexels();
+	const texture = new Data3DTexture(data, size, size, size);
+	texture.format = RedFormat;
+	texture.minFilter = texture.magFilter = LinearFilter;
+	texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping;
+	texture.unpackAlignment = 1;
+	texture.needsUpdate = true;
+	patchTexture = texture;
+	return texture;
+}
+
 /** Случайные числа вокселя: одинаковы на всех его гранях. */
 function voxelNoise(cell: Node<'vec3'>) {
-	const h1 = hash(cell.x.add(hash(cell.y.add(hash(cell.z).mul(65536))).mul(65536)));
-	const h2 = hash(h1.mul(65536).add(17));
+	const h1 = hash(
+		uint(cell.x)
+			.mul(uint(73856093))
+			.bitXor(uint(cell.y).mul(uint(19349663)))
+			.bitXor(uint(cell.z).mul(uint(83492791))),
+	).toConst();
+	// Второе число — младшие разряды того же хеша: считать ещё один незачем.
+	const h2 = fract(h1.mul(4096)).toConst();
 	// Крупные пятна (~10 вокселей), чтобы большие поля не выглядели ровной «рябью».
-	const patch = mx_noise_float(cell.mul(0.09));
+	const patch = texture3D(patches(), cell.mul(PATCH_SCALE / PATCH_PERIOD))
+		.r.mul(2)
+		.sub(1);
 	return { h1, h2, patch };
 }
 
@@ -95,48 +137,122 @@ function seasonFoliage(
 	);
 }
 
+/** Решение three, пересобирать ли данные меша перед отрисовкой: в типах three его нет. */
+interface RefreshCheck {
+	hasNode: boolean;
+	needsRefresh(renderObject: { object: { static: boolean } }, frame: unknown): number;
+}
+
+/**
+ * Делает неподвижные меши (`object.static`) дешёвыми для процессора. Обычно three каждый кадр
+ * заново собирает данные любого меша с TSL-узлами. У неподвижных своего меняется только
+ * содержимое текстур, а его отмечает `texturesVersion`; всё остальное — общее на кадр.
+ */
+function refreshOnlyMoving(material: NodeMaterial, texturesVersion: () => number): void {
+	const setup = material.setupObserver.bind(material);
+	material.setupObserver = (builder) => {
+		const observer = setup(builder) as ReturnType<typeof setup> & RefreshCheck;
+		const needsRefresh = observer.needsRefresh.bind(observer);
+		const seen = new WeakMap<object, number>();
+		observer.needsRefresh = (renderObject, frame) => {
+			const version = texturesVersion();
+			const fresh = renderObject.object.static && seen.get(renderObject) === version;
+			seen.set(renderObject, version);
+			// Без этого признака three проверяет только общие данные кадра и цель отрисовки.
+			observer.hasNode = !fresh;
+			return needsRefresh(renderObject, frame);
+		};
+		return observer;
+	};
+}
+
+/** Место пикселя в мире и относительно камеры. */
+export interface PixelPlace {
+	world: Node<'vec3'>;
+	view: Node<'vec3'>;
+}
+
 export interface WorldShading {
 	uniforms: AtmosphereUniforms;
 	palette: PaletteAtlas;
 	volume: VolumeLight;
+	quads: QuadStore;
 }
 
+/**
+ * Сборка мира: кусочки падают на свои места снизу вверх, каждый со своей задержкой. `grow` —
+ * размер кусочка вокруг своего центра, `lift` — насколько он ещё высоко (в вокселях меша).
+ * Ветвление настоящее: у собранного мира это почти ничего не стоит.
+ */
+export function assembling(
+	center: Node<'vec3'>,
+	worldScale: Node<'float'>,
+	u: AtmosphereUniforms,
+): { grow: Node<'float'>; lift: Node<'float'> } {
+	const state = Fn(() => {
+		const result = vec2(1, 0).toVar();
+		If(u.assembly.lessThan(1).and(worldScale.greaterThan(0)), () => {
+			const place = center.mul(worldScale);
+			const order = place.y
+				.div(u.worldHeight)
+				.mul(0.6)
+				.add(hash(floor(place.x.div(6)).add(floor(place.z.div(6)).mul(57))).mul(0.25));
+			const settle = saturate(u.assembly.mul(1.15).sub(order).div(0.3));
+			const away = pow(oneMinus(settle), 3);
+			result.assign(
+				vec2(smoothstep(0, 0.6, settle), away.mul(u.worldHeight).mul(0.6).div(worldScale)),
+			);
+		});
+		return result;
+	})().toVar();
+	return { grow: state.x, lift: state.y };
+}
+
+/** Вершина с учётом сборки мира. */
+export function assembledVertex(
+	position: Node<'vec3'>,
+	center: Node<'vec3'>,
+	worldScale: Node<'float'>,
+	u: AtmosphereUniforms,
+): Node<'vec3'> {
+	const { grow, lift } = assembling(center, worldScale, u);
+	return center.add(position.sub(center).mul(grow)).add(vec3(0, lift, 0));
+}
+
+/**
+ * Материал слоя. Обычно пиксель узнаёт о себе от вершин меша; `known` — когда это уже посчитано
+ * заранее (см. `raster.ts`), тогда и вершин у материала нет.
+ */
 export function createVoxelMaterial(
 	layer: VoxelLayer,
-	{ uniforms: u, palette, volume }: WorldShading,
-): MeshStandardNodeMaterial {
-	const material = new MeshStandardNodeMaterial({
-		metalness: 0,
-		roughness: layer === 'opaque' ? 0.9 : layer === 'water' ? 0.15 : 0.05,
-	});
-	const quad = quadNodes();
+	{ uniforms: u, palette, volume, quads }: WorldShading,
+	known?: QuadPixel & { view: Node<'vec3'> },
+): VoxelMaterial {
+	// Матовым вокселям хватает закона Ламберта: блик при шероховатости 0.9 не виден, а стоит
+	// четверть кадра. Воде и стеклу он нужен.
+	const material =
+		layer === 'opaque'
+			? new MeshLambertNodeMaterial()
+			: new MeshStandardNodeMaterial({ metalness: 0, roughness: layer === 'water' ? 0.15 : 0.05 });
+	refreshOnlyMoving(material, () => palette.version + volume.version + quads.version);
+	const mesh = known ? null : quadNodes(quads);
+	const quad = known ?? (mesh as NonNullable<typeof mesh>).pixel;
 	const texel = (offset: number) =>
 		textureLoad(palette.texture, ivec2(quad.material.mul(int(2)).add(int(offset)), quad.row));
-	const look = varying(texel(0));
-	const traits = varying(texel(1));
+	const look = texel(0);
+	const traits = texel(1);
 	const emission = look.w;
 	const albedo = look.xyz;
 
-	// Сборка мира: кусочки падают на свои места снизу вверх, каждый со своей задержкой.
-	const place = quad.center.mul(quad.worldScale);
-	const order = place.y
-		.div(u.worldHeight)
-		.mul(0.6)
-		.add(hash(floor(place.x.div(6)).add(floor(place.z.div(6)).mul(57))).mul(0.25));
-	const settle = saturate(u.assembly.mul(1.15).sub(order).div(0.3));
-	const away = pow(oneMinus(settle), 3);
-	const assembled = quad.center
-		.add(quad.position.sub(quad.center).mul(smoothstep(0, 0.6, settle)))
-		.add(vec3(0, away.mul(u.worldHeight).mul(0.6).div(max(quad.worldScale, 0.01)), 0));
-	material.positionNode = quad.worldScale
-		.greaterThan(0)
-		.and(u.assembly.lessThan(1))
-		.select(assembled, quad.position);
+	if (mesh) {
+		material.positionNode = assembledVertex(mesh.position, mesh.center, mesh.worldScale, u);
+		// three перемножал бы матрицы вида и меша для каждой вершины; две проекции подряд дешевле.
+		material.setupPositionView = () =>
+			cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(positionLocal, 1))).xyz;
+	}
 
-	const normal = normalize(quad.normal);
-	const local = varying(quad.position);
-	const world = varying(modelWorldMatrix.mul(vec4(quad.position, 1)).xyz);
-	const worldNormal = normalize(varying(modelWorldMatrix.mul(vec4(quad.normal, 0)).xyz));
+	const { normal, local, world, worldNormal } = quad;
+	const viewNormal = cameraViewMatrix.mul(vec4(worldNormal, 0)).xyz;
 	const lit = volume.at(world, worldNormal);
 	material.lightMapNode = lit.light;
 
@@ -149,20 +265,40 @@ export function createVoxelMaterial(
 	material.emissiveNode = albedo.mul(emission).mul(u.emissiveScale);
 
 	if (layer === 'opaque') {
-		const seasonal = seasonFoliage(base, traits.y, noise, u);
+		// Место пикселя восстанавливаем из `local`: каждая лишняя величина от вершины к пикселю —
+		// это десятки мегабайт на кадр. Пока мир собирается, тени — как у собранного.
+		material.receivedShadowPositionNode = world;
+		const place: PixelPlace = {
+			world,
+			view: known?.view ?? cameraViewMatrix.mul(vec4(world, 1)).xyz,
+		};
+		material.contextNode = context({ positionView: place.view, place });
+		const seasonal = Fn(() => {
+			const tone = base.toVar();
+			If(traits.y.mul(u.spring.add(u.autumn).add(u.winter)).greaterThan(0), () => {
+				tone.assign(seasonFoliage(tone.toConst(), traits.y, noise, u));
+			});
+			return tone;
+		})();
 		// Снег ложится сверху и только туда, откуда видно небо: под крышами и в пещерах сухо.
-		const drift = lit.sky
-			.mul(1.25)
-			.sub(0.35)
-			.add(noise.h1.sub(0.5).mul(0.35))
-			.add(noise.patch.mul(0.25));
-		const snow = u.winter
-			.mul(step(0.5, worldNormal.y))
-			.mul(quad.isWorld)
-			.mul(step(emission, 0.01))
-			.mul(smoothstep(0.05, 0.25, drift.sub(oneMinus(u.winter).mul(0.8))));
-		material.colorNode = mix(seasonal, color(SNOW).mul(quad.ao.mul(0.4).add(0.6)), snow);
-		material.normalNode = transformNormalToView(normal);
+		material.colorNode = Fn(() => {
+			const tone = seasonal.toVar();
+			If(u.winter.greaterThan(0), () => {
+				const drift = lit.sky
+					.mul(1.25)
+					.sub(0.35)
+					.add(noise.h1.sub(0.5).mul(0.35))
+					.add(noise.patch.mul(0.25));
+				const snow = u.winter
+					.mul(step(0.5, worldNormal.y))
+					.mul(quad.isWorld)
+					.mul(step(emission, 0.01))
+					.mul(smoothstep(0.05, 0.25, drift.sub(oneMinus(u.winter).mul(0.8))));
+				tone.assign(mix(tone, color(SNOW).mul(quad.ao.mul(0.4).add(0.6)), snow));
+			});
+			return tone;
+		})();
+		material.normalNode = viewNormal;
 		return material;
 	}
 
@@ -199,15 +335,13 @@ export function createVoxelMaterial(
 	}
 
 	// glass
-	material.normalNode = transformNormalToView(normal);
+	material.normalNode = viewNormal;
 	material.colorNode = base;
 	material.opacityNode = float(0.35).add(fresnel().mul(0.4));
 	return material;
 }
 
-export function createWorldMaterials(
-	shading: WorldShading,
-): Record<VoxelLayer, MeshStandardNodeMaterial> {
+export function createWorldMaterials(shading: WorldShading): Record<VoxelLayer, VoxelMaterial> {
 	return {
 		opaque: createVoxelMaterial('opaque', shading),
 		water: createVoxelMaterial('water', shading),
@@ -215,10 +349,6 @@ export function createWorldMaterials(
 	};
 }
 
-export function createBaseMaterial(style: Exclude<BaseStyle, 'none'>): MeshStandardNodeMaterial {
-	return new MeshStandardNodeMaterial({
-		color: style === 'wood' ? '#6b4a2f' : '#5d5f66',
-		roughness: 0.85,
-		metalness: 0,
-	});
+export function createBaseMaterial(style: Exclude<BaseStyle, 'none'>): MeshLambertNodeMaterial {
+	return new MeshLambertNodeMaterial({ color: style === 'wood' ? '#6b4a2f' : '#5d5f66' });
 }

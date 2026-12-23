@@ -11,7 +11,8 @@ export class NoGraphicsError extends Error {
 export async function createRenderer(canvas: HTMLCanvasElement): Promise<WebGPURenderer> {
 	let renderer: WebGPURenderer | null = null;
 	try {
-		renderer = new WebGPURenderer({ canvas, antialias: true });
+		// На холст попадает уже готовый кадр: ни сглаживания, ни глубины ему не нужно.
+		renderer = new WebGPURenderer({ canvas, antialias: false, depth: false });
 		await renderer.init();
 	} catch (error) {
 		void renderer?.dispose();

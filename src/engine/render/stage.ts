@@ -1,15 +1,5 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import {
-	exp,
-	fog,
-	max,
-	oneMinus,
-	positionView,
-	positionWorld,
-	smoothstep,
-	uniform,
-} from 'three/tsl';
+import { exp, Fn, fog, max, oneMinus, positionView, positionWorld, smoothstep } from 'three/tsl';
 import {
 	BoxGeometry,
 	Color,
@@ -17,6 +7,7 @@ import {
 	Group,
 	HemisphereLight,
 	Mesh,
+	type NodeBuilder,
 	PerspectiveCamera,
 	Scene,
 	Vector3,
@@ -36,10 +27,13 @@ import type { LookConfig, QualityLevel, SceneConfig, SkyConfig, Vec3 } from '../
 import { SUN_BOUNCE } from '../voxel/light-volume.ts';
 import { type BackdropView, createBackdropView } from './backdrop-view.ts';
 import { type Box, clampPan } from './fly.ts';
-import { createBaseMaterial } from './materials.ts';
+import { createBaseMaterial, type PixelPlace, type WorldShading } from './materials.ts';
 import { createPipeline, type Pipeline } from './pipeline.ts';
-import { CSM_MIN_SPAN, QUALITY_PRESETS, type QualityPreset } from './quality.ts';
-import type { AtmosphereUniforms } from './uniforms.ts';
+import { QUALITY_PRESETS, type QualityPreset } from './quality.ts';
+import { VoxelRaster } from './raster.ts';
+import { SunShadow } from './sun-shadow.ts';
+import { type AtmosphereUniforms, colorUniform, floatUniform } from './uniforms.ts';
+import { VoxelGroup } from './voxel-group.ts';
 
 const BASE_FOV = 40;
 
@@ -54,9 +48,11 @@ export class Stage {
 	readonly scene = new Scene();
 	readonly camera: PerspectiveCamera;
 	readonly controls: OrbitControls;
-	world = new Group();
+	world = new VoxelGroup();
 
 	private readonly sun = new DirectionalLight();
+	private readonly sunShadow: SunShadow;
+	private readonly toSun = new Vector3();
 	private readonly hemi = new HemisphereLight();
 	private skyView: SkyView;
 	sky: SkyConfig;
@@ -67,9 +63,9 @@ export class Stage {
 	lamps = 1;
 	/** Камерой управляют снаружи (прогулка, облёт) — OrbitControls молчит. */
 	private external = false;
-	private readonly hazeColor = uniform(new Color('#ffffff'));
+	private readonly hazeColor = colorUniform(new Color('#ffffff'));
 	/** Глубина (от камеры), с которой начинается дымка: передний край диорамы. */
-	private readonly hazeNear = uniform(0);
+	private readonly hazeNear = floatUniform(0);
 	private readonly backdrop: BackdropView | null;
 	private readonly fill: number;
 	private readonly look: LookConfig | undefined;
@@ -82,19 +78,22 @@ export class Stage {
 	quality: QualityLevel = 'high';
 	preset: QualityPreset = QUALITY_PRESETS.high;
 	private pipeline: Pipeline | null = null;
+	/** Быстрый путь для непрозрачных вокселей; без WebGPU его нет. */
+	private readonly raster: VoxelRaster | null = null;
+	private readonly uniforms: AtmosphereUniforms;
 	private readonly span: number;
 	/** Расстояние камеры до цели из конфига диорамы — «zoom 1» для setView. */
 	private readonly baseDistance: number;
 	/** Куда может улететь цель камеры при полёте с клавиатуры. */
 	private readonly flyBox: Box;
-	/** CSM подключается при сборке шейдера света — решается один раз, до первого кадра. */
-	private shadowsFrozen = false;
 
 	constructor(
 		private readonly renderer: WebGPURenderer,
 		config: SceneConfig,
-		private readonly uniforms: AtmosphereUniforms,
+		shading: WorldShading,
 	) {
+		const { uniforms } = shading;
+		this.uniforms = uniforms;
 		const [sx, sy, sz] = config.size;
 		this.center = new Vector3(sx / 2, sy / 2, sz / 2);
 		this.radius = Math.hypot(sx, sy, sz) / 2;
@@ -138,22 +137,15 @@ export class Stage {
 		this.look = config.look;
 		this.backdrop = createBackdropView(config.backdrop, config.size, config.seed, this.scene);
 
-		this.sun.castShadow = true;
-		this.sun.shadow.mapSize.set(2048, 2048);
-		this.sun.shadow.bias = -0.0005;
-		this.sun.shadow.normalBias = 0.05;
-		// Радиус PCF в текселях карты теней: край тени мягкий, как при рассеянном свете.
-		this.sun.shadow.radius = 3;
-		const shadowCamera = this.sun.shadow.camera;
-		shadowCamera.left = -this.radius;
-		shadowCamera.right = this.radius;
-		shadowCamera.top = this.radius;
-		shadowCamera.bottom = -this.radius;
-		shadowCamera.near = 0.5;
-		shadowCamera.far = this.radius * 6;
-		shadowCamera.updateProjectionMatrix();
+		this.sunShadow = new SunShadow(this.sun, this.radius);
 
+		this.scene.matrixWorldAutoUpdate = false;
 		this.scene.add(this.sun, this.sun.target, this.hemi, this.world);
+
+		if (VoxelRaster.supported(renderer)) {
+			this.raster = new VoxelRaster(renderer, shading);
+			this.scene.add(this.raster.surface);
+		}
 
 		if (config.base !== 'none') {
 			this.base = new Mesh(new BoxGeometry(sx + 4, 3, sz + 4), createBaseMaterial(config.base));
@@ -174,20 +166,26 @@ export class Stage {
 	 * - `fog` диорамы — прежний равномерный туман от камеры.
 	 */
 	private createHaze(haze: number, density: number) {
-		const viewZ = positionView.z.negate();
-		const k = (haze * 0.25) / this.radiusXZ;
-		const depth = max(viewZ.sub(this.hazeNear), 0).mul(k);
-		const aerial = oneMinus(exp(depth.mul(depth).negate())).mul(0.85);
-		const below = smoothstep(0, -this.radiusXZ, positionWorld.y).mul(Math.min(1, haze * 1.7));
-		const dense = oneMinus(
-			exp(
-				viewZ
-					.mul(viewZ)
-					.mul(density * density)
-					.negate(),
-			),
-		);
-		return fog(this.hazeColor, max(max(aerial, below), dense));
+		const amount = Fn((_: unknown, builder: NodeBuilder) => {
+			// Воксельный материал знает место пикселя сам — см. `createVoxelMaterial`.
+			const known = builder.context as { place?: PixelPlace };
+			const place = known.place ?? { view: positionView, world: positionWorld };
+			const viewZ = place.view.z.negate();
+			const k = (haze * 0.25) / this.radiusXZ;
+			const depth = max(viewZ.sub(this.hazeNear), 0).mul(k);
+			const aerial = oneMinus(exp(depth.mul(depth).negate())).mul(0.85);
+			const below = smoothstep(0, -this.radiusXZ, place.world.y).mul(Math.min(1, haze * 1.7));
+			const dense = oneMinus(
+				exp(
+					viewZ
+						.mul(viewZ)
+						.mul(density * density)
+						.negate(),
+				),
+			);
+			return max(max(aerial, below), dense);
+		})({});
+		return fog(this.hazeColor, amount);
 	}
 
 	setHour(hour: number): void {
@@ -322,32 +320,24 @@ export class Stage {
 		this.setHour(this.lastHour);
 	}
 
+	/** Вернуть холсту полную плотность пикселей: её задают экран и качество. */
+	applyPixelRatio(): void {
+		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.preset.dpr));
+	}
+
 	setQuality(level: QualityLevel): void {
 		this.quality = level;
 		this.preset = QUALITY_PRESETS[level];
-		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.preset.dpr));
-		this.sun.shadow.mapSize.set(this.preset.shadowMapSize, this.preset.shadowMapSize);
-		if (!this.shadowsFrozen) {
-			const shadow = this.sun.shadow;
-			const wantCsm = this.preset.csm && this.span > CSM_MIN_SPAN;
-			if (wantCsm && !shadow.shadowNode) {
-				shadow.shadowNode = new CSMShadowNode(this.sun, {
-					cascades: 3,
-					maxFar: this.camera.far,
-					mode: 'practical',
-					// Запас в сторону солнца: на закате высокие башни иначе не дают длинной тени.
-					lightMargin: this.radius * 2.5,
-				});
-			} else if (!wantCsm && shadow.shadowNode) {
-				shadow.shadowNode.dispose();
-				// Именно null: с three r188 AnalyticLightNode проверяет `!== null`.
-				shadow.shadowNode = null;
-			}
-		}
+		this.applyPixelRatio();
+		this.sunShadow.setSize(this.preset.shadowMapSize);
 		this.uniforms.waves.value = this.preset.waves ? 1 : 0;
 		this.pipeline?.dispose();
-		this.pipeline = createPipeline(this.renderer, this.scene, this.camera, this.preset, {
+		this.raster?.forget();
+		// Растеризатор рисует по одной точке на пиксель: сглаживать рёбра MSAA нечему.
+		const preset: QualityPreset = this.raster ? { ...this.preset, aa: 'fxaa' } : this.preset;
+		this.pipeline = createPipeline(this.renderer, this.scene, this.camera, preset, {
 			tiltShift: this.tiltShift,
+			depth: this.raster?.depth,
 		});
 	}
 
@@ -361,12 +351,33 @@ export class Stage {
 		if (!this.external) this.controls.update();
 		this.hazeNear.value = Math.max(0, this.camera.position.distanceTo(this.center) - this.radiusXZ);
 		this.skyView.follow(this.camera.position);
-		this.shadowsFrozen = true;
+		const groups = this.scene.children.filter((g): g is VoxelGroup => g instanceof VoxelGroup);
+		this.aimFaces(groups);
+		this.pipeline?.fit();
+		this.raster?.render(this.camera, groups);
 		this.pipeline?.render();
 	}
 
+	/** Отсекает грани, отвёрнутые от камеры и солнца, и решает, не устарела ли карта теней. */
+	private aimFaces(groups: readonly VoxelGroup[]): void {
+		// Матрицы нужны до отрисовки, поэтому считаем их сами, а не внутри renderer.render.
+		this.scene.updateMatrixWorld();
+		const key = [
+			this.uniforms.assembly.value,
+			this.preset.shadowMapSize,
+			...groups.map((g) => `${g.id}:${g.version}:${g.visible}`),
+		].join('|');
+		this.toSun.subVectors(this.sun.position, this.sun.target.position).normalize();
+		const refresh = this.sunShadow.refresh(this.toSun, key);
+		const eye = this.raster ? null : this.camera.position;
+		for (const group of groups) {
+			if (this.raster) group.handOver();
+			for (const body of group.bodies) body.aim(eye, this.toSun, refresh);
+		}
+	}
+
 	/** Подменяет мир целиком (HMR): новая группа уже полностью смеширована. */
-	replaceWorld(next: Group): void {
+	replaceWorld(next: VoxelGroup): void {
 		this.scene.remove(this.world);
 		disposeGroup(this.world);
 		this.world = next;
@@ -379,6 +390,8 @@ export class Stage {
 		this.skyView.dispose();
 		this.backdrop?.dispose();
 		this.pipeline?.dispose();
+		this.raster?.dispose();
+		this.sunShadow.dispose();
 		if (this.base) {
 			this.base.geometry.dispose();
 			(this.base.material as { dispose(): void }).dispose();

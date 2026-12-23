@@ -1,8 +1,10 @@
-import { uniform } from 'three/tsl';
+import { renderGroup, uniform } from 'three/tsl';
 import { Color, type UniformNode, type Vector3 } from 'three/webgpu';
 
-const floatUniform = (value: number) => uniform(value);
-const colorUniform = (value: Color) => uniform(value);
+// Общая на кадр группа: иначе three держит копию каждого значения у каждого меша.
+export const floatUniform = (value: number) => uniform(value).setGroup(renderGroup);
+export const colorUniform = (value: Color) => uniform(value).setGroup(renderGroup);
+export const vec3Uniform = (value: Vector3) => uniform(value).setGroup(renderGroup);
 
 export type FloatUniform = ReturnType<typeof floatUniform>;
 export type ColorUniform = ReturnType<typeof colorUniform>;

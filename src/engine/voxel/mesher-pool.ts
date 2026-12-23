@@ -39,6 +39,11 @@ export class MesherPool {
 		}
 	}
 
+	/** Вид материала по номеру. */
+	get kinds(): Uint8Array {
+		return this.lut.kinds;
+	}
+
 	mesh(padded: Uint8Array, origin: Vec3): Promise<ChunkMesh> {
 		if (this.disposed) return Promise.reject(new Error('MesherPool уничтожен'));
 		return new Promise((resolve, reject) => {

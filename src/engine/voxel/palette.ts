@@ -1,5 +1,5 @@
 import type { Material, MaterialKind } from '../types.ts';
-import { KIND_GLASS, KIND_SOLID, KIND_WATER, MAX_MATERIALS } from './constants.ts';
+import { KIND_GLASS, KIND_SOLID, KIND_TAKEN, KIND_WATER, MAX_MATERIALS } from './constants.ts';
 
 export const KIND_CODE: Record<MaterialKind, number> = {
 	solid: KIND_SOLID,
@@ -12,6 +12,12 @@ export const KIND_NAME: Record<number, MaterialKind | undefined> = {
 	[KIND_WATER]: 'water',
 	[KIND_GLASS]: 'glass',
 };
+
+/**
+ * Номер материала-заглушки для мелкой сетки: здесь стоит непрозрачный воксель мира. В палитре из
+ * 255 цветов места для неё нет — тогда закопанные грани просто рисуются.
+ */
+export const TAKEN = MAX_MATERIALS;
 
 /** Таблицы по индексу материала (0..255) — вход мешера. */
 export interface PaletteLUT {
@@ -53,5 +59,6 @@ export function buildPaletteLUT(materials: readonly Material[]): PaletteLUT {
 		emissive[id] = material.emissive;
 		vary[id] = material.vary;
 	});
+	if (materials.length < MAX_MATERIALS) kinds[TAKEN] = KIND_TAKEN;
 	return { kinds, colors, emissive, vary };
 }

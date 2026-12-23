@@ -24,7 +24,7 @@ import {
 	FloatType,
 	Group,
 	InstancedMesh,
-	MeshStandardNodeMaterial,
+	MeshLambertNodeMaterial,
 	RedFormat,
 	Vector3,
 } from 'three/webgpu';
@@ -82,7 +82,7 @@ export class ParticleLayer {
 		const origin = uniform(new Vector3(...e.origin));
 		const count = uniform(e.count);
 		const visibility = uniform(1);
-		const material = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
+		const material = new MeshLambertNodeMaterial();
 
 		const life = float(e.lifetime);
 		const idx = float(instanceIndex);
@@ -191,7 +191,7 @@ export class ParticleLayer {
 	dispose(): void {
 		this.group.removeFromParent();
 		for (const item of this.live) {
-			(item.mesh.material as MeshStandardNodeMaterial).dispose();
+			(item.mesh.material as MeshLambertNodeMaterial).dispose();
 			item.mesh.dispose();
 		}
 		this.geometry.dispose();

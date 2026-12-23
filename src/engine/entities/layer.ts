@@ -1,10 +1,11 @@
-import { type BufferGeometry, Group, Mesh, type MeshStandardNodeMaterial } from 'three/webgpu';
+import { Group } from 'three/webgpu';
 
 import { pickSphere } from '../play/pick.ts';
 import { applyReaction, groupOf, Reaction, type ReactionOffset } from '../play/reactions.ts';
-import type { VoxelLayer } from '../render/materials.ts';
+import type { VoxelLayer, VoxelMaterial } from '../render/materials.ts';
 import type { PaletteAtlas } from '../render/palette-atlas.ts';
-import { quadGeometry } from '../render/quads.ts';
+import type { QuadStore } from '../render/quad-store.ts';
+import { VoxelBody, VoxelGroup, type VoxelPart, voxelParts } from '../render/voxel-group.ts';
 import type { EntityInstance, Vec3, VoxelModelData } from '../types.ts';
 import { LAYERS } from '../world-mesh.ts';
 import { meshModel } from './model-mesh.ts';
@@ -13,7 +14,11 @@ interface LiveInstance {
 	instance: EntityInstance;
 	root: Group;
 	joints: Group[];
+	bodies: VoxelBody[];
 	frozen: boolean;
+	/** Декорация уже стоит на месте: позу больше не считаем. */
+	settled: boolean;
+	released: boolean;
 	/** Мировая точка привязки на последней успешной позе (с учётом lift). */
 	position: Vec3 | null;
 	reaction: Reaction | null;
@@ -42,18 +47,16 @@ export function entityReach(instance: EntityInstance): { lift: number; radius: n
 
 /** Сущности сцены: граф объектов и раскладка поз каждый кадр. */
 export class EntityLayer {
-	readonly group = new Group();
+	readonly group = new VoxelGroup();
 	private readonly live: LiveInstance[] = [];
 	private readonly offset: ReactionOffset = { position: [0, 0, 0], rotation: [0, 0, 0] };
-	private readonly geometries = new Map<
-		VoxelModelData,
-		Array<{ layer: VoxelLayer; geometry: BufferGeometry }>
-	>();
+	private readonly parts = new Map<VoxelModelData, VoxelPart[]>();
 
 	constructor(
 		instances: EntityInstance[],
-		private readonly materials: Record<VoxelLayer, MeshStandardNodeMaterial>,
+		private readonly materials: Record<VoxelLayer, VoxelMaterial>,
 		private readonly palette: PaletteAtlas,
+		private readonly quads: QuadStore,
 	) {
 		palette.resetModels();
 		for (const instance of instances) {
@@ -62,18 +65,23 @@ export class EntityLayer {
 			// Скрыт, пока не придёт первая успешная поза (чтобы не мигнуть T-pose в начале координат).
 			root.visible = false;
 			const joints: Group[] = [];
+			const bodies: VoxelBody[] = [];
 			instance.parts.forEach((spec) => {
 				const joint = new Group();
 				joint.position.set(spec.attach[0], spec.attach[1], spec.attach[2]);
 				const { scale, pivot } = spec.model;
-				for (const { layer, geometry } of this.geometryFor(spec.model)) {
-					const mesh = new Mesh(geometry, this.materials[layer]);
+				const body = new VoxelBody(
+					this.partsFor(spec.model),
+					this.materials,
+					instance.still === true,
+				);
+				for (const mesh of body.meshes) {
 					mesh.scale.setScalar(scale);
 					mesh.position.set(-pivot[0] * scale, -pivot[1] * scale, -pivot[2] * scale);
-					mesh.castShadow = layer === 'opaque';
-					mesh.receiveShadow = layer !== 'glass';
 					joint.add(mesh);
 				}
+				bodies.push(body);
+				this.group.addBody(body);
 				(spec.parent < 0 ? root : joints[spec.parent]).add(joint);
 				joints.push(joint);
 			});
@@ -83,7 +91,10 @@ export class EntityLayer {
 				instance,
 				root,
 				joints,
+				bodies,
 				frozen: false,
+				settled: false,
+				released: false,
 				position: null,
 				reaction: kind === 'none' ? null : new Reaction(kind, this.live.length),
 				reach: entityReach(instance),
@@ -91,25 +102,22 @@ export class EntityLayer {
 		}
 	}
 
-	private geometryFor(
-		model: VoxelModelData,
-	): Array<{ layer: VoxelLayer; geometry: BufferGeometry }> {
-		const cached = this.geometries.get(model);
+	private partsFor(model: VoxelModelData): VoxelPart[] {
+		const cached = this.parts.get(model);
 		if (cached) return cached;
-		const list: Array<{ layer: VoxelLayer; geometry: BufferGeometry }> = [];
 		const row = this.palette.rowFor(model.materials);
 		const mesh = meshModel(model);
-		for (const layer of LAYERS) {
-			const data = mesh[layer];
-			if (data) list.push({ layer, geometry: quadGeometry(data, row, 0) });
-		}
-		this.geometries.set(model, list);
+		const list = LAYERS.flatMap((layer) => {
+			const quads = mesh[layer];
+			return quads ? voxelParts(this.quads, quads, layer, row, 0) : [];
+		});
+		this.parts.set(model, list);
 		return list;
 	}
 
 	update(t: number): void {
 		for (const item of this.live) {
-			if (item.frozen) continue;
+			if (item.frozen || item.settled) continue;
 			try {
 				const pose = item.instance.pose(t);
 				if (item.reaction?.at(t, this.offset)) applyReaction(pose, this.offset);
@@ -122,6 +130,10 @@ export class EntityLayer {
 				item.position = pose.hidden
 					? null
 					: [pose.position[0], pose.position[1] + pose.lift, pose.position[2]];
+				if (item.instance.still && !item.released) {
+					item.settled = true;
+					this.group.version++;
+				}
 			} catch (error) {
 				item.frozen = true;
 				console.error(`[diorama] сущность ${item.instance.id} остановлена:`, error);
@@ -150,10 +162,21 @@ export class EntityLayer {
 			if (
 				other === item ||
 				(item.reaction.kind === 'scatter' && groupOf(other.instance.id) === group)
-			)
+			) {
 				other.reaction?.trigger(t);
+				this.release(other);
+			}
 		}
 		return item.instance.id;
+	}
+
+	/** Декорация ожила от клика: дальше считаем её позу и тень каждый кадр. */
+	private release(item: LiveInstance): void {
+		if (!item.settled) return;
+		item.settled = false;
+		item.released = true;
+		for (const body of item.bodies) body.release();
+		this.group.version++;
 	}
 
 	get ids(): string[] {
@@ -167,9 +190,9 @@ export class EntityLayer {
 
 	dispose(): void {
 		this.group.removeFromParent();
-		for (const list of this.geometries.values()) {
+		for (const list of this.parts.values()) {
 			for (const { geometry } of list) geometry.dispose();
 		}
-		this.geometries.clear();
+		this.parts.clear();
 	}
 }
