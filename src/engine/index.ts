@@ -2,7 +2,7 @@ import { DayClock, TIME_SYNONYMS } from './atmosphere/daycycle.ts';
 import { foliageWeight, type Season, seasonWeights, snowfall } from './atmosphere/seasons.ts';
 import { EntityLayer } from './entities/layer.ts';
 import { LightLayer } from './lights.ts';
-import { fetchBytes } from './load.ts';
+import { openWorld } from './open-world.ts';
 import { type GroundField, ParticleLayer } from './particles/layer.ts';
 import { pickVoxel } from './play/pick.ts';
 import { findSounds, Soundscape } from './play/soundscape.ts';
@@ -41,11 +41,10 @@ import type {
 } from './types.ts';
 import { buildHeightmap, surfaceBelow } from './voxel/heightmap.ts';
 import type { LightVolume } from './voxel/light-volume.ts';
-import { MesherPool } from './voxel/mesher-pool.ts';
-import { buildPaletteLUT } from './voxel/palette.ts';
+import type { RegionMesh } from './voxel/region.ts';
 import { decodeVxb } from './voxel/vxb.ts';
 import type { VoxelWorld } from './voxel/world.ts';
-import { meshWorld } from './world-mesh.ts';
+import { addRegion } from './world-mesh.ts';
 
 export { SEASONS, type Season } from './atmosphere/seasons.ts';
 export { LoadError } from './load.ts';
@@ -152,7 +151,7 @@ export interface DioramaController {
 	/** Включать — по жесту пользователя (политика автозапуска браузеров). */
 	setSound(on: boolean): void;
 	/** Всё, что нужно трассировщику для снимка того, что сейчас на экране. */
-	still(): StillInput | null;
+	still(): Promise<StillInput | null>;
 	/** Рисовать в фиксированном разрешении (запись видео); null — снова по размеру холста. */
 	setOutputSize(size: { width: number; height: number } | null): void;
 	/** Сдвинуть время на dt секунд и нарисовать кадр сразу: покадровая запись видео на паузе. */
@@ -226,7 +225,7 @@ export async function mountDiorama(
 		frameSamples = qualitySetting === 'auto' && !capture ? [] : null;
 	};
 	applyQuality();
-	let pool: MesherPool | null = null;
+	let loading: AbortController | null = null;
 	let userPaused = false;
 	let disposed = false;
 
@@ -247,8 +246,10 @@ export async function mountDiorama(
 	let voxels: {
 		world: VoxelWorld;
 		materials: readonly Material[];
-		detail: VoxelWorld | null;
 		light: LightVolume | null;
+		/** Скачанный файл: мелкие воксели остаются в нём. */
+		file: Uint8Array;
+		hasDetail: boolean;
 	} | null = null;
 	let spec: AtmosphereSpec = { emitters: [], lights: [] };
 	let instances: readonly EntityInstance[] = [];
@@ -280,11 +281,9 @@ export async function mountDiorama(
 	};
 	stage.controls.addEventListener('change', invalidate);
 
-	/** Живность и частицы появляются, когда их мир почти собран. */
+	/** Сущности собираются вместе с миром, а дым и искры идут уже из готового. */
 	const showLife = (): void => {
-		const visible = uniforms.assembly.value > 0.92;
-		if (layer) layer.group.visible = visible;
-		if (particles) particles.group.visible = visible && particlesEnabled;
+		if (particles) particles.group.visible = uniforms.assembly.value > 0.92 && particlesEnabled;
 	};
 
 	const frame = (): void => {
@@ -428,38 +427,48 @@ export async function mountDiorama(
 	};
 
 	const loadWorld = async (url: string, progressive: boolean): Promise<void> => {
-		const report = options.onProgress;
-		const bytes = await fetchBytes(url, (p) => report?.(p * 0.5));
-		const { world, materials: list, anchors, detail, light } = await decodeVxb(bytes);
-		const heightmap = buildHeightmap(world, list);
-		const context: WorldContext = { anchors, groundAt: heightmap.groundAt };
-		pool?.dispose();
-		const meshPool = new MesherPool(buildPaletteLUT(list));
-		pool = meshPool;
+		loading?.abort();
+		const attempt = new AbortController();
+		loading = attempt;
 		const target = progressive ? stage.world : new VoxelGroup();
 		// Палитру и свет меняем вместе с мешем: иначе старый мир мигнёт чужими цветами.
-		const dress = (): void => {
+		const dress = (list: readonly Material[], light: LightVolume | null): void => {
 			palette.setWorld(list);
 			volume.set(light);
 		};
-		if (progressive) dress();
-		try {
-			await meshWorld(world, meshPool, target, materials, quads, (f) => {
-				invalidate();
-				report?.(0.5 + 0.5 * f);
-			});
-			if (detail) await meshWorld(detail, meshPool, target, materials, quads, undefined, world);
-		} finally {
-			// Воркеры нужны только на время мешинга.
-			meshPool.dispose();
-			if (pool === meshPool) pool = null;
-		}
-		if (disposed) return;
+		let first: RegionMesh | null = null;
+		const { head, world, light, regions, file } = await openWorld(url, {
+			signal: attempt.signal,
+			onProgress: options.onProgress,
+			// Один кусок ставим сразу: пока качаются остальные, видеокарта успеет собрать шейдеры.
+			// Зритель его не видит — без анимации сборки мир скрыт, а с ней ещё не начал расти.
+			onFirst: progressive
+				? (about, lit, region) => {
+						if (disposed) return;
+						first = region;
+						dress(about.materials, lit);
+						stage.expectWorld(about);
+						target.visible = uniforms.assembly.value < 1;
+						addRegion(region, target, materials, quads);
+						invalidate();
+					}
+				: undefined,
+		});
+		if (disposed || attempt.signal.aborted) return;
+		const { materials: list, anchors } = head;
+		stage.expectWorld(head);
+		quads.reserve(quads.end + head.quads);
+		for (const region of regions) if (region !== first) addRegion(region, target, materials, quads);
+		const heightmap = buildHeightmap(world, list);
+		const context: WorldContext = { anchors, groundAt: heightmap.groundAt };
 		if (!progressive) {
-			dress();
+			dress(list, light);
 			stage.replaceWorld(target);
-		} else if (options.assemble && !capture) assembling = 0;
-		voxels = { world, materials: list, detail, light };
+		} else {
+			if (regions.length === 0) dress(list, light);
+			if (options.assemble && !capture) assembling = 0;
+		}
+		voxels = { world, materials: list, light, file, hasDetail: head.hasDetail };
 		worldContext = context;
 		field = { ...heightmap, below: (y) => surfaceBelow(world, y) };
 		if (!ownTour) {
@@ -472,6 +481,7 @@ export async function mountDiorama(
 		seasonSnow = new ParticleLayer([snowfall(config.size, config.seed)], heightmap, uniforms);
 		seasonSnow.setDensity(stage.preset.particles);
 		stage.scene.add(seasonSnow.group);
+		target.visible = true;
 		rebuildEntities();
 	};
 
@@ -575,7 +585,7 @@ export async function mountDiorama(
 		fly?.dispose();
 		observer.disconnect();
 		document.removeEventListener('visibilitychange', syncLoop);
-		pool?.dispose();
+		loading?.abort();
 		layer?.dispose();
 		layer = null;
 		particles?.dispose();
@@ -686,24 +696,26 @@ export async function mountDiorama(
 			entityFactory = factory;
 			rebuildEntities();
 		},
-		still() {
+		async still() {
 			if (!voxels?.light || !field) return null;
+			const { world, materials: list, light, file, hasDetail } = voxels;
+			const surface = field.surface;
 			const { position, target, fov } = stage.pose;
-			return {
+			const shot = {
 				config: { ...config, sky: stage.sky },
-				world: voxels.world,
-				detail: voxels.detail,
-				materials: voxels.materials,
-				light: voxels.light,
+				world,
+				materials: list,
+				light,
 				entities: instances,
 				atmosphere: particlesEnabled ? spec : { ...spec, emitters: [] },
-				surface: field.surface,
+				surface,
 				hour: currentHour(),
 				time: animTime,
 				season,
 				lamps: lampsOn ? 1 : 0,
 				camera: { position, target, fov },
 			};
+			return { ...shot, detail: hasDetail ? (await decodeVxb(file)).detail : null };
 		},
 		setOutputSize(size) {
 			output = size;

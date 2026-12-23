@@ -36,7 +36,7 @@ export async function tracePhoto(
 	size: PhotoSize,
 	options: { onProgress: (fraction: number) => void; signal: AbortSignal },
 ): Promise<Blob> {
-	const input = controller.still();
+	const input = await controller.still();
 	if (!input) throw new Error('The diorama has no baked light');
 	const { buildScene, lens, renderScene } = await import('#tracer');
 	const { width, height } = size;

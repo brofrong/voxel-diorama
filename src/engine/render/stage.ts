@@ -10,6 +10,7 @@ import {
 	type NodeBuilder,
 	PerspectiveCamera,
 	Scene,
+	Vector2,
 	Vector3,
 	type WebGPURenderer,
 } from 'three/webgpu';
@@ -25,6 +26,7 @@ import { createSkyView, type SkyView } from '../atmosphere/skies.ts';
 import type { CameraPose } from '../play/tour.ts';
 import type { LookConfig, QualityLevel, SceneConfig, SkyConfig, Vec3 } from '../types.ts';
 import { SUN_BOUNCE } from '../voxel/light-volume.ts';
+import type { VxbHead } from '../voxel/vxb.ts';
 import { type BackdropView, createBackdropView } from './backdrop-view.ts';
 import { type Box, clampPan } from './fly.ts';
 import { createBaseMaterial, type PixelPlace, type WorldShading } from './materials.ts';
@@ -80,6 +82,7 @@ export class Stage {
 	private pipeline: Pipeline | null = null;
 	/** Быстрый путь для непрозрачных вокселей; без WebGPU его нет. */
 	private readonly raster: VoxelRaster | null = null;
+	private readonly frameSize = new Vector2();
 	private readonly uniforms: AtmosphereUniforms;
 	private readonly span: number;
 	/** Расстояние камеры до цели из конфига диорамы — «zoom 1» для setView. */
@@ -370,10 +373,22 @@ export class Stage {
 		this.toSun.subVectors(this.sun.position, this.sun.target.position).normalize();
 		const refresh = this.sunShadow.refresh(this.toSun, key);
 		const eye = this.raster ? null : this.camera.position;
+		const { y: height } = this.renderer.getDrawingBufferSize(this.frameSize);
+		const focal = (this.camera.projectionMatrix.elements[5] * height) / 2;
 		for (const group of groups) {
 			if (this.raster) group.handOver();
+			group.chooseLevels(this.camera.position, focal);
 			for (const body of group.bodies) body.aim(eye, this.toSun, refresh);
 		}
+	}
+
+	/** Готовит место под мир, который ещё грузится; запас — под сущности. */
+	expectWorld({ clusters, quads, regions }: VxbHead): void {
+		this.raster?.expect({
+			clusters: Math.ceil(clusters * 1.1),
+			quads: Math.ceil(quads * 1.1),
+			bodies: regions * 4 + 512,
+		});
 	}
 
 	/** Подменяет мир целиком (HMR): новая группа уже полностью смеширована. */

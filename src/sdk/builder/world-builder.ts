@@ -1,5 +1,5 @@
 import type { Material, Vec3 } from '../../engine/types.ts';
-import { DETAIL_MAX_SIZE, MAX_MATERIALS } from '../../engine/voxel/constants.ts';
+import { MAX_MATERIALS } from '../../engine/voxel/constants.ts';
 import { VoxelWorld } from '../../engine/voxel/world.ts';
 import { ANCHOR_NAME_RE } from '../anchors.ts';
 import { AIR, materialSignature } from '../materials.ts';
@@ -336,15 +336,10 @@ export class WorldBuilder extends VoxelCanvas {
 	/**
 	 * Мелкие воксели — в 4 раза меньше обычных, с теми же кистями и палитрой. Для статичного
 	 * декора: перила, посуда, флаги, черепица, цветы. Координаты кистей — в мелких вокселях
-	 * (мировые × 4, см. `detail.at`). Мир — не больше 256 по каждой оси.
+	 * (мировые × 4, см. `detail.at`).
 	 */
 	get detail(): DetailBuilder {
 		if (!this.detailBuilder) {
-			if (this.size.some((n) => n > DETAIL_MAX_SIZE)) {
-				throw new Error(
-					`w.detail: мир не больше ${DETAIL_MAX_SIZE} по каждой оси, сейчас ${this.size.join('×')}`,
-				);
-			}
 			this.detailBuilder = new DetailBuilder(
 				this.size,
 				(name) => this.resolve(name),

@@ -135,12 +135,16 @@ describe('defineDiorama', () => {
 		});
 	});
 
-	test('размер мира — целые 1..1024', () => {
+	test('размер мира — целые, по осям и по объёму', () => {
 		expect(() => defineDiorama({ ...minimal(), size: [0, 10, 10] })).toThrow(
 			DioramaValidationError,
 		);
 		expect(() => defineDiorama({ ...minimal(), size: [10.5, 10, 10] })).toThrow(
 			DioramaValidationError,
+		);
+		expect(defineDiorama({ ...minimal(), size: [2048, 128, 2048] }).size[0]).toBe(2048);
+		expect(() => defineDiorama({ ...minimal(), size: [2048, 2048, 2048] })).toThrow(
+			'слишком большой',
 		);
 	});
 

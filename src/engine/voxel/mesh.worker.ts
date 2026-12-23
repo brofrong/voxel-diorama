@@ -1,26 +1,28 @@
 import type { Vec3 } from '../types.ts';
-import { type ChunkMesh, meshChunk, meshTransferables } from './mesher.ts';
 import type { PaletteLUT } from './palette.ts';
+import { coarseLevels, meshRegion, type RegionMesh, regionTransferables } from './region.ts';
+import { readRegion } from './vxb.ts';
 
 export type WorkerRequest =
-	| { type: 'init'; lut: PaletteLUT }
-	| { type: 'mesh'; id: number; padded: Uint8Array; origin: Vec3 };
+	| { type: 'init'; lut: PaletteLUT; materials: number; size: Vec3 }
+	| { type: 'mesh'; id: number; block: Uint8Array };
 
-export type WorkerResponse = { id: number; mesh: ChunkMesh } | { id: number; error: string };
+export type WorkerResponse = { id: number; mesh: RegionMesh } | { id: number; error: string };
 
-let lut: PaletteLUT | null = null;
+let world: { lut: PaletteLUT; materials: number; size: Vec3 } | null = null;
 
-self.onmessage = (event: MessageEvent<WorkerRequest>) => {
+self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 	const msg = event.data;
 	if (msg.type === 'init') {
-		lut = msg.lut;
+		world = msg;
 		return;
 	}
 	try {
-		if (!lut) throw new Error('mesh worker: палитра не инициализирована');
-		const mesh = meshChunk(msg.padded, lut, msg.origin);
+		if (!world) throw new Error('mesh worker: палитра не инициализирована');
+		const region = await readRegion(msg.block, world.materials, world.size);
+		const mesh = meshRegion(region, world.lut, coarseLevels(world.size));
 		const response: WorkerResponse = { id: msg.id, mesh };
-		postMessage(response, { transfer: meshTransferables(mesh) });
+		postMessage(response, { transfer: regionTransferables(mesh) });
 	} catch (error) {
 		const response: WorkerResponse = {
 			id: msg.id,

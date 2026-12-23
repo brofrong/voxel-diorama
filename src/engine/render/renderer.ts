@@ -7,12 +7,28 @@ export class NoGraphicsError extends Error {
 	}
 }
 
+/**
+ * Без просьбы WebGPU ограничивает буферы 128 МБ, а стороны текстур — 8192, даже если видеокарта
+ * умеет больше. Большому миру этого не хватает.
+ */
+async function bestLimits(): Promise<Record<string, number>> {
+	const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+	if (!adapter) return {};
+	const { maxStorageBufferBindingSize, maxBufferSize, maxTextureDimension2D } = adapter.limits;
+	return { maxStorageBufferBindingSize, maxBufferSize, maxTextureDimension2D };
+}
+
 /** WebGPU, а где его нет — автоматически WebGL2. Если нет ничего — NoGraphicsError. */
 export async function createRenderer(canvas: HTMLCanvasElement): Promise<WebGPURenderer> {
 	let renderer: WebGPURenderer | null = null;
 	try {
 		// На холст попадает уже готовый кадр: ни сглаживания, ни глубины ему не нужно.
-		renderer = new WebGPURenderer({ canvas, antialias: false, depth: false });
+		renderer = new WebGPURenderer({
+			canvas,
+			antialias: false,
+			depth: false,
+			requiredLimits: await bestLimits(),
+		});
 		await renderer.init();
 	} catch (error) {
 		void renderer?.dispose();

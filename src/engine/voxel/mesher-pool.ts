@@ -1,26 +1,25 @@
-import type { Vec3 } from '../types.ts';
+import type { Material, Vec3 } from '../types.ts';
 import type { WorkerRequest, WorkerResponse } from './mesh.worker.ts';
-import type { ChunkMesh } from './mesher.ts';
-import type { PaletteLUT } from './palette.ts';
+import { buildPaletteLUT } from './palette.ts';
+import type { RegionMesh } from './region.ts';
 
 interface Job {
 	id: number;
-	padded: Uint8Array;
-	origin: Vec3;
-	resolve: (mesh: ChunkMesh) => void;
+	block: Uint8Array;
+	resolve: (mesh: RegionMesh) => void;
 	reject: (error: Error) => void;
 }
 
 export function defaultPoolSize(): number {
 	const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
-	return Math.max(1, Math.min(4, cores - 1));
+	return Math.max(1, Math.min(6, cores - 2));
 }
 
 export function createMeshWorker(): Worker {
 	return new Worker(new URL('./mesh.worker.ts', import.meta.url), { type: 'module' });
 }
 
-/** Очередь задач мешинга поверх нескольких воркеров. */
+/** Воркеры, которые распаковывают куски мира и строят их поверхность. */
 export class MesherPool {
 	private readonly workers: Worker[] = [];
 	private readonly idle: Worker[] = [];
@@ -28,26 +27,29 @@ export class MesherPool {
 	private readonly active = new Map<number, { job: Job; worker: Worker }>();
 	private nextId = 1;
 	private disposed = false;
-	private readonly lut: PaletteLUT;
-	private readonly createWorker: () => Worker;
+	private readonly init: WorkerRequest;
 
-	constructor(lut: PaletteLUT, size = defaultPoolSize(), createWorker = createMeshWorker) {
-		this.lut = lut;
-		this.createWorker = createWorker;
-		for (let i = 0; i < size; i++) {
+	constructor(
+		{ materials, size }: { materials: readonly Material[]; size: Vec3 },
+		workers = defaultPoolSize(),
+		private readonly createWorker = createMeshWorker,
+	) {
+		this.init = {
+			type: 'init',
+			lut: buildPaletteLUT(materials),
+			materials: materials.length,
+			size,
+		};
+		for (let i = 0; i < workers; i++) {
 			this.spawnWorker();
 		}
 	}
 
-	/** Вид материала по номеру. */
-	get kinds(): Uint8Array {
-		return this.lut.kinds;
-	}
-
-	mesh(padded: Uint8Array, origin: Vec3): Promise<ChunkMesh> {
+	/** Блок `.vxb` с куском мира → его поверхность. Блок передаётся воркеру и здесь пустеет. */
+	mesh(block: Uint8Array): Promise<RegionMesh> {
 		if (this.disposed) return Promise.reject(new Error('MesherPool уничтожен'));
 		return new Promise((resolve, reject) => {
-			this.queue.push({ id: this.nextId++, padded, origin, resolve, reject });
+			this.queue.push({ id: this.nextId++, block, resolve, reject });
 			this.pump();
 		});
 	}
@@ -67,8 +69,7 @@ export class MesherPool {
 		const worker = this.createWorker();
 		worker.onmessage = (event: MessageEvent<WorkerResponse>) => this.onResult(worker, event.data);
 		worker.onerror = (event: ErrorEvent) => this.onCrash(worker, event);
-		const init: WorkerRequest = { type: 'init', lut: this.lut };
-		worker.postMessage(init);
+		worker.postMessage(this.init);
 		this.workers.push(worker);
 		this.idle.push(worker);
 	}
@@ -78,13 +79,8 @@ export class MesherPool {
 			const worker = this.idle.pop() as Worker;
 			const job = this.queue.shift() as Job;
 			this.active.set(job.id, { job, worker });
-			const request: WorkerRequest = {
-				type: 'mesh',
-				id: job.id,
-				padded: job.padded,
-				origin: job.origin,
-			};
-			worker.postMessage(request, [job.padded.buffer as ArrayBuffer]);
+			const request: WorkerRequest = { type: 'mesh', id: job.id, block: job.block };
+			worker.postMessage(request, [job.block.buffer as ArrayBuffer]);
 		}
 	}
 

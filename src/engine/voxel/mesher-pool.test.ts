@@ -1,47 +1,57 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { PAD_VOLUME, padIndex } from './constants.ts';
-import { MesherPool } from './mesher-pool.ts';
-import { buildPaletteLUT } from './palette.ts';
+import type { Material, Vec3 } from '../types.ts';
+import { createMeshWorker, MesherPool } from './mesher-pool.ts';
+import { BlockReader, encodeVxb } from './vxb.ts';
+import { VoxelWorld } from './world.ts';
 
-const lut = buildPaletteLUT([{ color: '#ff0000', emissive: 0, kind: 'solid', vary: 0 }]);
+const materials: Material[] = [{ color: '#ff0000', emissive: 0, kind: 'solid', vary: 0 }];
+const size: Vec3 = [16, 16, 16];
 
-function singleVoxel(): Uint8Array {
-	const p = new Uint8Array(PAD_VOLUME);
-	p[padIndex(0, 0, 0)] = 1;
-	return p;
+/** Сжатый кусок мира с одним вокселем. */
+async function block(): Promise<Uint8Array> {
+	const world = new VoxelWorld(size);
+	world.set(3, 4, 5, 1);
+	return new BlockReader().push(await encodeVxb({ world, materials }))[2];
 }
 
 describe('MesherPool', () => {
 	let pool: MesherPool | null = null;
 	afterEach(() => pool?.dispose());
 
-	test('мешит чанк в воркере', async () => {
-		pool = new MesherPool(lut, 2);
-		const mesh = await pool.mesh(singleVoxel(), [0, 0, 0]);
-		expect(mesh.opaque?.length).toBe(12);
+	test('распаковывает и мешит кусок мира в воркере', async () => {
+		pool = new MesherPool({ materials, size }, 2);
+		const { start, chunks, bodies } = await pool.mesh(await block());
+		expect(start).toEqual([0, 0, 0]);
+		expect(chunks[0].data[3 + 32 * (4 + 32 * 5)]).toBe(1);
+		expect(bodies.map(({ scale, parts }) => [scale, parts[0].quads.length])).toEqual([[1, 12]]);
 	});
 
 	test('выполняет много задач параллельно', async () => {
-		const mesher = new MesherPool(lut, 2);
+		const mesher = new MesherPool({ materials, size }, 2);
 		pool = mesher;
-		const meshes = await Promise.all(
-			Array.from({ length: 10 }, (_, i) => mesher.mesh(singleVoxel(), [i * 32, 0, 0])),
-		);
-		expect(meshes.every((m) => m.opaque?.length === 12)).toBe(true);
+		const blocks = await Promise.all(Array.from({ length: 10 }, block));
+		const meshes = await Promise.all(blocks.map((b) => mesher.mesh(b)));
+		expect(meshes.every((m) => m.bodies.length === 1)).toBe(true);
+	});
+
+	test('повреждённый кусок — ошибка, а воркер жив', async () => {
+		pool = new MesherPool({ materials, size }, 1);
+		await expect(pool.mesh(new Uint8Array([1, 2, 3]))).rejects.toThrow('повреждён');
+		expect((await pool.mesh(await block())).bodies).toHaveLength(1);
 	});
 
 	test('dispose отклоняет ожидающие задачи', async () => {
-		pool = new MesherPool(lut, 1);
-		const pending = pool.mesh(singleVoxel(), [0, 0, 0]);
+		const one = await block();
+		pool = new MesherPool({ materials, size }, 1);
+		const pending = pool.mesh(one);
 		pool.dispose();
 		await expect(pending).rejects.toThrow('уничтожен');
-		await expect(pool.mesh(singleVoxel(), [0, 0, 0])).rejects.toThrow('уничтожен');
+		await expect(pool.mesh(await block())).rejects.toThrow('уничтожен');
 	});
 
 	test('заменяет упавший воркер', async () => {
 		let callCount = 0;
-		const { createMeshWorker } = await import('./mesher-pool.ts');
 		const factory = () => {
 			callCount++;
 			if (callCount === 1) {
@@ -51,10 +61,8 @@ describe('MesherPool', () => {
 			}
 			return createMeshWorker();
 		};
-		pool = new MesherPool(lut, 1, factory);
-		const firstMesh = pool.mesh(singleVoxel(), [0, 0, 0]);
-		await expect(firstMesh).rejects.toThrow('упал');
-		const secondMesh = await pool.mesh(singleVoxel(), [0, 0, 0]);
-		expect(secondMesh.opaque?.length).toBe(12);
+		pool = new MesherPool({ materials, size }, 1, factory);
+		await expect(pool.mesh(await block())).rejects.toThrow('упал');
+		expect((await pool.mesh(await block())).bodies).toHaveLength(1);
 	});
 });

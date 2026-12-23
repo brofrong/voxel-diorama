@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { ClickReaction, SceneConfig, Vec3 } from '../engine/types.ts';
-import { MAX_MATERIALS } from '../engine/voxel/constants.ts';
+import { MAX_MATERIALS, MAX_SIZE, MAX_VOLUME } from '../engine/voxel/constants.ts';
 import { ANCHOR_REF_RE } from './anchors.ts';
 import {
 	isSkyInput,
@@ -23,7 +23,7 @@ import { AIR, HEX_COLOR, MAX_VARY, normalizeMaterial } from './materials.ts';
 
 const hexColor = z.string().regex(HEX_COLOR, 'ожидается цвет в формате #rrggbb');
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
-const dimension = z.number().int().min(1).max(1024);
+const dimension = z.number().int().min(1).max(MAX_SIZE);
 
 /** Воздушная перспектива по умолчанию: заметна на заднике, передний план чистый. */
 export const DEFAULT_HAZE = 0.5;
@@ -153,7 +153,9 @@ export const dioramaSchema = z.strictObject({
 		tags: z.array(z.string().min(1).max(24)).max(8).default([]),
 	}),
 	seed: z.number().int().default(1),
-	size: z.tuple([dimension, dimension, dimension]),
+	size: z
+		.tuple([dimension, dimension, dimension])
+		.refine(([x, y, z]) => x * y * z <= MAX_VOLUME, 'мир слишком большой: уменьши одну из осей'),
 	// R2: zod 4 сообщает об ошибках ключа z.record как общее "Invalid key in record" и теряет
 	// сообщение refine, поэтому имена и зарезервированное 'air' проверяются здесь, superRefine'ом
 	// по всей палитре, а не схемой ключа.

@@ -1,6 +1,7 @@
 import {
 	dot,
 	float,
+	floor,
 	int,
 	ivec2,
 	mix,
@@ -26,11 +27,10 @@ import {
 	Vector4,
 } from 'three/webgpu';
 
+import type { Vec3 } from '../types.ts';
 import { AO_CURVE, type QuadData } from '../voxel/mesher.ts';
+import { type MeshPart, QUADS_PER_MESH } from '../voxel/parts.ts';
 import { type QuadStore, STORE_SHIFT, STORE_WIDTH } from './quad-store.ts';
-
-/** Больше граней в одном меше не бывает: на столько рассчитан общий индексный буфер. */
-export const QUADS_PER_MESH = 65536;
 
 let corners: BufferAttribute | null = null;
 let order: BufferAttribute | null = null;
@@ -50,16 +50,40 @@ function sharedBuffers(): { corners: BufferAttribute; order: BufferAttribute } {
 	return { corners, order };
 }
 
+/** Начало куска мира кратно этому числу вокселей. */
+export const PLACE_STEP = 64;
+/** Кусков по каждой оси: три номера вместе ещё помещаются в float без потерь. */
+const PLACE_RANGE = 256;
+
+/**
+ * Начало куска мира (в вокселях меша) одним числом. Координаты граней — от начала своего куска,
+ * поэтому размер мира не ограничен их 11 битами, а шуму и сборке нужен номер вокселя в мире.
+ */
+export function packPlace(origin: Vec3): number {
+	const cell = origin.map((o) => o / PLACE_STEP);
+	if (cell.some((c) => !Number.isInteger(c) || c < 0 || c >= PLACE_RANGE))
+		throw new Error(`кусок мира стоит не на месте: ${origin.join(', ')}`);
+	return cell[0] + PLACE_RANGE * (cell[1] + PLACE_RANGE * cell[2]);
+}
+
+/** Обратное к `packPlace` в шейдере. */
+export const unpackPlace = (place: Node<'float'>): Node<'vec3'> =>
+	floor(vec3(place, place.div(PLACE_RANGE), place.div(PLACE_RANGE ** 2)))
+		.mod(PLACE_RANGE)
+		.mul(PLACE_STEP) as unknown as Node<'vec3'>;
+
 /**
  * Геометрия из упакованных граней: сами грани лежат в общем хранилище, меш знает только, где его
- * отрезок. `worldScale` — размер вокселя мира: 1 — мир, 1/4 — мелкие детали, 0 — сущность (на неё
- * не действуют снег и сборка мира).
+ * отрезок. `worldScale` — размер вокселя: 1 — мир, 1/4 — мелкие детали. У сущностей он со знаком
+ * минус: на них не ложится снег. `place` — где в мире стоит кусок (см. `packPlace`).
  */
 export function quadGeometry(
 	store: QuadStore,
 	quads: QuadData,
+	[x, y, z, radius]: MeshPart['sphere'],
 	paletteRow: number,
 	worldScale: number,
+	place = 0,
 ): BufferGeometry {
 	const count = quads.length / 2;
 	if (count > QUADS_PER_MESH) throw new Error(`граней в меше ${count} из ${QUADS_PER_MESH}`);
@@ -69,31 +93,11 @@ export function quadGeometry(
 	geometry.setAttribute('position', shared.corners);
 	geometry.setIndex(shared.order);
 	geometry.setDrawRange(0, count * 6);
-	geometry.boundingSphere = quadBounds(quads);
-	geometry.userData.quads = new Vector4(base, paletteRow, worldScale, 0);
+	// Без сферы отсечение по кадру не работает: вершин в буфере нет.
+	geometry.boundingSphere = new Sphere(new Vector3(x, y, z), radius);
+	geometry.userData.quads = new Vector4(base, paletteRow, worldScale, place);
 	geometry.addEventListener('dispose', () => store.remove(base, count));
 	return geometry;
-}
-
-/** Охватывающая сфера граней: без неё отсечение по кадру не работает (вершин в буфере нет). */
-export function quadBounds(quads: QuadData): Sphere {
-	const min = [Infinity, Infinity, Infinity];
-	const max = [-Infinity, -Infinity, -Infinity];
-	for (let i = 0; i < quads.length; i += 2) {
-		const a = quads[i];
-		const b = quads[i + 1];
-		const p = [a & 2047, (a >>> 11) & 2047, b & 2047];
-		const d = ((b >>> 11) & 7) >> 1;
-		const size = [0, 0, 0];
-		size[(d + 1) % 3] = ((a >>> 22) & 31) + 1;
-		size[(d + 2) % 3] = ((a >>> 27) & 31) + 1;
-		for (let k = 0; k < 3; k++) {
-			min[k] = Math.min(min[k], p[k]);
-			max[k] = Math.max(max[k], p[k] + size[k]);
-		}
-	}
-	const center = new Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
-	return new Sphere(center, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2);
 }
 
 type UintNode = Node<'uint'>;
@@ -196,6 +200,8 @@ export function quadPlane(quad: Node<'uvec2'>) {
 export interface QuadPixel {
 	/** Место в вокселях меша. */
 	local: Node<'vec3'>;
+	/** Начало меша в мире, в его же вокселях; у сущностей — ноль. */
+	start: Node<'vec3'>;
 	/** Место в мире. */
 	world: Node<'vec3'>;
 	worldNormal: Node<'vec3'>;
@@ -225,14 +231,16 @@ export function quadNodes(store: QuadStore) {
 	const local = varying(position);
 	const words = varying(quad).setInterpolation(InterpolationSamplingType.FLAT);
 	const surface = quadSurface(words as unknown as Node<'uvec2'>, local);
+	const start = unpackPlace(mesh.w);
 	const pixel: QuadPixel = {
 		...surface,
 		local,
+		start,
 		world: modelWorldMatrix.mul(vec4(local, 1)).xyz,
 		worldNormal: normalize(modelWorldMatrix.mul(vec4(surface.normal, 0)).xyz),
 		row: int(mesh.y),
 		isWorld: step(0.01, mesh.z),
 	};
-	/** `worldScale` — размер вокселя мира, 0 — сущность. */
-	return { position, center, worldScale: mesh.z, pixel };
+	/** `worldScale` — размер вокселя, у сущностей со знаком минус. */
+	return { position, center, start, worldScale: mesh.z, pixel };
 }

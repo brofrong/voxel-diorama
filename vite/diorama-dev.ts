@@ -30,12 +30,13 @@ export function affectsBake(root: string, file: string): boolean {
 
 /**
  * Отпечаток исходников, от которых зависит запекание: меняется при любой правке файлов.
- * Со `slug` — только движок и эта диорама: соседние правки её не перепекают.
+ * Со `slug` — только то, от чего зависит её файл: соседние диорамы и рендер движка его не меняют.
  */
 export function sourceStamp(root: string, slug?: string): string {
 	let files = 0;
 	let latest = 0;
-	for (const dir of ['sdk', 'engine', 'tracer', slug ? `dioramas/${slug}` : 'dioramas']) {
+	const engine = slug ? 'engine/voxel' : 'engine';
+	for (const dir of ['sdk', engine, 'tracer', slug ? `dioramas/${slug}` : 'dioramas']) {
 		const base = join(root, 'src', dir);
 		if (!existsSync(base)) continue;
 		for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {

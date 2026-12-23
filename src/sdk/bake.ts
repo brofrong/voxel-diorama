@@ -1,13 +1,17 @@
 import type { Material, Vec3 } from '../engine/types.ts';
-import { encodeVxb } from '../engine/voxel/vxb.ts';
+import { encodeWorld, type Surface } from '../engine/voxel/vxb.ts';
 import type { VoxelWorld } from '../engine/voxel/world.ts';
 import { gridFromWorld } from '../tracer/grid.ts';
 import { bakeLight } from '../tracer/light-bake.ts';
 import { WorldBuilder } from './builder/world-builder.ts';
 import type { Diorama } from './schema.ts';
 
-export const SIZE_WARN_BYTES = 2 * 1024 * 1024;
-export const SIZE_LIMIT_BYTES = 8 * 1024 * 1024;
+/**
+ * Жёсткого предела нет: мир грузится кусками, а даль рисуется упрощённо. Но с этих отметок зритель
+ * уже заметит, что диорама тяжёлая: файл — по загрузке, грани — по видеокарте и памяти.
+ */
+export const HEAVY_BYTES = 4 * 1024 * 1024;
+export const HEAVY_QUADS = 12_000_000;
 
 export interface BakeStats {
 	voxels: number;
@@ -64,16 +68,21 @@ export function bakeDiorama(d: Diorama): BakeResult {
 	};
 }
 
-export async function bakeToVxb(
-	d: Diorama,
-): Promise<{ bytes: Uint8Array; stats: BakeStats & { bytes: number }; result: BakeResult }> {
-	const result = bakeDiorama(d);
-	const light = bakeLight(gridFromWorld(result.world), result.materials, result.detail);
-	const bytes = await encodeVxb({ ...result, light });
-	return { bytes, stats: { ...result.stats, bytes: bytes.length }, result };
+/** Чего мир стоит зрителю: размер файла и грани на видеокарте. */
+export interface Weight extends Surface {
+	bytes: number;
 }
 
-export function bakeWarnings(stats: BakeStats & { bytes: number }): string[] {
+export async function bakeToVxb(
+	d: Diorama,
+): Promise<{ bytes: Uint8Array; stats: BakeStats & Weight; result: BakeResult }> {
+	const result = bakeDiorama(d);
+	const light = bakeLight(gridFromWorld(result.world), result.materials, result.detail);
+	const { bytes, surface } = await encodeWorld({ ...result, light });
+	return { bytes, stats: { ...result.stats, ...surface, bytes: bytes.length }, result };
+}
+
+export function bakeWarnings(stats: BakeStats & Weight): string[] {
 	const warnings: string[] = [];
 	if (stats.voxels === 0) warnings.push('мир пустой — build() не поставил ни одного вокселя');
 	if (stats.outOfBounds > 0) {
@@ -82,9 +91,18 @@ export function bakeWarnings(stats: BakeStats & { bytes: number }): string[] {
 	if (stats.unusedPalette.length > 0) {
 		warnings.push(`неиспользуемые материалы палитры: ${stats.unusedPalette.join(', ')}`);
 	}
-	if (stats.bytes > SIZE_WARN_BYTES) {
-		const mb = (stats.bytes / 1024 / 1024).toFixed(1);
-		warnings.push(`.vxb весит ${mb} МБ (> 2 МБ) — на мобилках будет грузиться долго`);
+	if (stats.bytes > HEAVY_BYTES) {
+		const mb = stats.bytes / 1024 / 1024;
+		const seconds = Math.ceil((mb * 8) / 20);
+		warnings.push(
+			`.vxb весит ${mb.toFixed(1)} МБ — на мобильном интернете (20 Мбит/с) это ${seconds} с загрузки`,
+		);
+	}
+	if (stats.quads > HEAVY_QUADS) {
+		const millions = (stats.quads / 1e6).toFixed(1);
+		warnings.push(
+			`${millions} млн граней — телефонам и слабым видеокартам будет тяжело; больше всего их дают мелкие воксели (w.detail) в траве и листве`,
+		);
 	}
 	return warnings;
 }

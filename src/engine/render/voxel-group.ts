@@ -1,53 +1,24 @@
-import { type BufferGeometry, Group, Matrix4, Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import {
+	type BufferGeometry,
+	Group,
+	Matrix4,
+	Mesh,
+	type Object3D,
+	type Sphere,
+	Vector3,
+} from 'three/webgpu';
 
-import { buildClusters, type Clusters } from '../voxel/clusters.ts';
-import type { QuadData } from '../voxel/mesher.ts';
-import type { VoxelLayer, VoxelMaterial } from './materials.ts';
+import type { Vec3 } from '../types.ts';
+import type { Clusters } from '../voxel/clusters.ts';
+import type { MeshPart, VoxelLayer } from '../voxel/parts.ts';
+import type { VoxelMaterial } from './materials.ts';
 import type { QuadStore } from './quad-store.ts';
-import { quadGeometry, QUADS_PER_MESH } from './quads.ts';
+import { quadGeometry } from './quads.ts';
 
 /** Слой three.js: что видит камера зрителя, а что — карты теней (см. `sun-shadow.ts`). */
 export const VIEW_LAYER = 0;
 export const STILL_CASTER = 1;
 export const MOVING_CASTER = 2;
-
-/**
- * Меши мельче не режем: лишний вызов отрисовки дороже, чем их отвёрнутые грани. Порог подобран
- * замерами: ниже — растёт работа процессора, выше — работа видеокарты.
- */
-const SPLIT_QUADS = 15_000;
-
-/** Грани одного направления: `face` — ось × 2 + (нормаль > 0), −1 — все направления сразу. */
-export interface FaceSet {
-	face: number;
-	/** Крайняя плоскость навстречу нормали: камера за ней не видит ни одной грани набора. */
-	plane: number;
-	quads: QuadData;
-}
-
-/** Делит грани по шести направлениям: отвёрнутые от камеры не дойдут даже до видеокарты. */
-export function splitFaces(quads: QuadData, least = SPLIT_QUADS): FaceSet[] {
-	if (quads.length / 2 < least) return [{ face: -1, plane: 0, quads }];
-	const counts = [0, 0, 0, 0, 0, 0];
-	for (let i = 1; i < quads.length; i += 2) counts[(quads[i] >>> 11) & 7]++;
-	const sets: FaceSet[] = counts.map((n, face) => ({
-		face,
-		plane: face & 1 ? Infinity : -Infinity,
-		quads: new Uint32Array(n * 2),
-	}));
-	const at = [0, 0, 0, 0, 0, 0];
-	for (let i = 0; i < quads.length; i += 2) {
-		const a = quads[i];
-		const b = quads[i + 1];
-		const face = (b >>> 11) & 7;
-		const set = sets[face];
-		set.quads[at[face]++] = a;
-		set.quads[at[face]++] = b;
-		const plane = face < 2 ? a & 2047 : face < 4 ? (a >>> 11) & 2047 : b & 2047;
-		set.plane = face & 1 ? Math.min(set.plane, plane) : Math.max(set.plane, plane);
-	}
-	return sets.filter((set) => set.quads.length > 0);
-}
 
 /** Видна ли из точки (координата вдоль оси набора) хоть одна его грань. */
 export const facesEye = (face: number, plane: number, eye: number): boolean =>
@@ -57,6 +28,7 @@ export const facesEye = (face: number, plane: number, eye: number): boolean =>
 export const facesShade = (face: number, toSun: number): boolean =>
 	face & 1 ? toSun < 0 : toSun > 0;
 
+/** Меш, грани которого уже лежат в хранилище. */
 export interface VoxelPart {
 	layer: VoxelLayer;
 	face: number;
@@ -66,29 +38,21 @@ export interface VoxelPart {
 	clusters: Clusters | null;
 }
 
-/** Геометрия одного слоя, разрезанная по направлениям. Воду и стекло не режем: их мало. */
+/** Кладёт грани мешей в хранилище. `place` — начало куска мира, см. `packPlace`. */
 export function voxelParts(
 	store: QuadStore,
-	quads: QuadData,
-	layer: VoxelLayer,
+	parts: readonly MeshPart[],
 	paletteRow: number,
 	worldScale: number,
+	place = 0,
 ): VoxelPart[] {
-	const sets = splitFaces(quads, layer === 'opaque' ? undefined : Infinity);
-	return sets.flatMap(({ face, plane, quads: list }) => {
-		const parts: VoxelPart[] = [];
-		for (let at = 0; at < list.length; at += QUADS_PER_MESH * 2) {
-			const piece = list.subarray(at, at + QUADS_PER_MESH * 2);
-			parts.push({
-				layer,
-				face,
-				plane,
-				geometry: quadGeometry(store, piece, paletteRow, worldScale),
-				clusters: layer === 'opaque' ? buildClusters(piece) : null,
-			});
-		}
-		return parts;
-	});
+	return parts.map(({ layer, face, plane, quads, clusters, sphere }) => ({
+		layer,
+		face,
+		plane,
+		geometry: quadGeometry(store, quads, sphere, paletteRow, worldScale, place),
+		clusters,
+	}));
 }
 
 const setLayer = (mesh: Mesh, layer: number, on: boolean): void => {
@@ -99,39 +63,61 @@ const setLayer = (mesh: Mesh, layer: number, on: boolean): void => {
 const eyeLocal = new Vector3();
 const sunLocal = new Vector3();
 
+/** Непрозрачные грани одного меша: начало отрезка в хранилище, пучки и место в вокселях меша. */
+export interface SolidPart {
+	base: number;
+	clusters: Clusters;
+	face: number;
+	plane: number;
+	sphere: Sphere;
+}
+
 /** Меши с общим преобразованием: кусок мира или одна часть сущности. */
 export class VoxelBody {
 	readonly meshes: Mesh[] = [];
-	/** Непрозрачные грани: начало отрезка в хранилище и пучки. */
-	readonly solid: Array<{ base: number; clusters: Clusters }> = [];
+	/** Непрозрачные грани для растеризатора. */
+	readonly solid: SolidPart[] = [];
 	/** Меш, по которому известно место тела. */
 	readonly frame: Mesh | null = null;
 	private readonly sided: Array<{ mesh: Mesh; axis: 0 | 1 | 2; face: number; plane: number }> = [];
 	private readonly inverse = new Matrix4();
 	private known = false;
+	/** Непрозрачные меши рисует растеризатор. */
+	private handed = false;
+	private active = true;
 
 	constructor(
 		parts: readonly VoxelPart[],
 		materials: Record<VoxelLayer, VoxelMaterial>,
 		private still: boolean,
+		/** Упрощённые воксели тени не отбрасывают: в карте теней уже есть настоящие. */
+		casts = true,
 	) {
 		for (const { layer, face, plane, geometry, clusters } of parts) {
 			const mesh = new Mesh(geometry, materials[layer]);
 			mesh.receiveShadow = layer !== 'glass';
-			mesh.castShadow = layer === 'opaque';
+			mesh.castShadow = casts && layer === 'opaque';
+			mesh.userData.opaque = layer === 'opaque';
 			mesh.static = still;
 			if (mesh.castShadow) mesh.layers.enable(this.casterLayer);
 			if (face >= 0) this.sided.push({ mesh, axis: (face >> 1) as 0 | 1 | 2, face, plane });
 			this.meshes.push(mesh);
 			if (clusters) {
 				this.frame ??= mesh;
-				this.solid.push({ base: geometry.userData.quads.x, clusters });
+				this.solid.push({
+					base: geometry.userData.quads.x,
+					clusters,
+					face,
+					plane,
+					sphere: geometry.boundingSphere as Sphere,
+				});
 			}
 		}
 	}
 
 	/** Не скрыто ли тело вместе со своей сущностью или слоем. */
 	get shown(): boolean {
+		if (!this.active) return false;
 		for (let node: Object3D | null = this.frame; node; node = node.parent)
 			if (!node.visible) return false;
 		return true;
@@ -154,7 +140,16 @@ export class VoxelBody {
 
 	/** Отдаёт непрозрачные грани растеризатору: сами меши остаются только для теней. */
 	handOver(): void {
-		for (const mesh of this.meshes) if (mesh.castShadow) mesh.layers.disable(VIEW_LAYER);
+		this.handed = true;
+		for (const mesh of this.meshes) if (mesh.userData.opaque) mesh.layers.disable(VIEW_LAYER);
+	}
+
+	/** Показывает тело камере или прячет его: теней это не касается. */
+	setActive(on: boolean): void {
+		if (on === this.active) return;
+		this.active = on;
+		for (const mesh of this.meshes)
+			if (!this.handed || !mesh.userData.opaque) setLayer(mesh, VIEW_LAYER, on);
 	}
 
 	/**
@@ -171,10 +166,45 @@ export class VoxelBody {
 		const shade = !this.still || stillShadow;
 		if (shade) sunLocal.copy(toSun).transformDirection(this.inverse);
 		for (const { mesh, axis, face, plane } of this.sided) {
-			if (eye) setLayer(mesh, VIEW_LAYER, facesEye(face, plane, eyeLocal.getComponent(axis)));
-			if (shade) setLayer(mesh, this.casterLayer, facesShade(face, sunLocal.getComponent(axis)));
+			if (eye)
+				setLayer(
+					mesh,
+					VIEW_LAYER,
+					this.active && facesEye(face, plane, eyeLocal.getComponent(axis)),
+				);
+			if (shade && mesh.castShadow)
+				setLayer(mesh, this.casterLayer, facesShade(face, sunLocal.getComponent(axis)));
 		}
 	}
+}
+
+/** Воксель мельче пикселя экрана упрощение не портит: его и так не разглядеть. */
+const COARSE_PIXELS = 1;
+/** Запас, чтобы на границе уровни не мелькали туда-сюда. */
+const COARSE_SLACK = 1.1;
+
+/** Какой уровень рисовать: самый грубый из тех, чьи предшественники уже мельче пикселя. */
+export function pickLevel(
+	scales: readonly number[],
+	pixelsPerUnit: number,
+	current: number,
+): number {
+	let level = 0;
+	while (level + 1 < scales.length) {
+		const limit = level < current ? COARSE_PIXELS * COARSE_SLACK : COARSE_PIXELS;
+		if (scales[level] * pixelsPerUnit >= limit) break;
+		level++;
+	}
+	return level;
+}
+
+/** Один и тот же кусок с разной детализацией. */
+interface Levels {
+	low: Vec3;
+	side: number;
+	bodies: VoxelBody[];
+	scales: number[];
+	current: number;
 }
 
 /** Группа воксельных тел: мир или сущности. */
@@ -184,10 +214,38 @@ export class VoxelGroup extends Group {
 	version = 0;
 
 	private handed = 0;
+	private readonly levels: Levels[] = [];
 
 	addBody(body: VoxelBody): void {
 		this.bodies.push(body);
 		this.version++;
+	}
+
+	/** Тела — один кусок от подробного к грубому, видно всегда только одно. */
+	addLevels(
+		low: Vec3,
+		side: number,
+		list: ReadonlyArray<{ body: VoxelBody; scale: number }>,
+	): void {
+		const bodies = list.map(({ body }) => body);
+		bodies.forEach((body, i) => body.setActive(i === 0));
+		this.levels.push({ low, side, bodies, scales: list.map(({ scale }) => scale), current: 0 });
+	}
+
+	/** Выбирает детализацию кусков. `focal` — пикселей в единице на расстоянии 1. */
+	chooseLevels(eye: Vector3, focal: number): void {
+		for (const item of this.levels) {
+			const { low, side, bodies } = item;
+			// До ближайшей точки куска: упрощать можно, только если мелко уже и там.
+			const away = Math.hypot(
+				...[eye.x, eye.y, eye.z].map((e, k) => Math.max(low[k] - e, e - low[k] - side, 0)),
+			);
+			const next = pickLevel(item.scales, focal / Math.max(away, 0.1), item.current);
+			if (next === item.current) continue;
+			bodies[item.current].setActive(false);
+			bodies[next].setActive(true);
+			item.current = next;
+		}
 	}
 
 	/** См. `VoxelBody.handOver`: новые тела появляются, пока мир ещё грузится. */

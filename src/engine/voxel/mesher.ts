@@ -1,6 +1,6 @@
 import type { Vec3 } from '../types.ts';
 import { gather } from './clusters.ts';
-import { CHUNK, KIND_SOLID, KIND_TAKEN, padIndex } from './constants.ts';
+import { CHUNK, KIND_SOLID, KIND_TAKEN, KIND_WATER, PAD, PAD_VOLUME } from './constants.ts';
 import type { PaletteLUT } from './palette.ts';
 
 /**
@@ -10,7 +10,7 @@ import type { PaletteLUT } from './palette.ts';
  * - слово 0: x (11 бит) · y (11) · ширина − 1 (5) · высота − 1 (5);
  * - слово 1: z (11) · грань (3: ось × 2 + (нормаль > 0)) · материал (8) · AO углов (4 × 2).
  *
- * (x, y, z) — угол с наименьшими координатами в плоскости грани; ширина — вдоль оси
+ * (x, y, z) — угол с наименьшими координатами в плоскости грани, от начала меша; ширина — вдоль оси
  * (d + 1) % 3, высота — вдоль (d + 2) % 3.
  */
 export type QuadData = Uint32Array;
@@ -86,114 +86,156 @@ const vertexAO = (side1: number, side2: number, corner: number): number =>
 	side1 && side2 ? 0 : 3 - (side1 + side2 + corner);
 
 /**
+ * AO четырёх углов грани по восьми соседям перед ней. Биты номера: 0 — u−, 1 — u+, 2 — v−,
+ * 3 — v+, 4 — u−v−, 5 — u+v−, 6 — u+v+, 7 — u−v+.
+ */
+const AO_OF = ((): Uint8Array => {
+	const out = new Uint8Array(256);
+	for (let n = 0; n < 256; n++) {
+		const bit = (i: number): number => (n >> i) & 1;
+		out[n] =
+			vertexAO(bit(0), bit(2), bit(4)) |
+			(vertexAO(bit(1), bit(2), bit(5)) << 2) |
+			(vertexAO(bit(1), bit(3), bit(6)) << 4) |
+			(vertexAO(bit(0), bit(3), bit(7)) << 6);
+	}
+	return out;
+})();
+
+/** Шаг по каждой оси в чанке с рамкой. */
+const STRIDE = [1, PAD, PAD * PAD] as const;
+
+/** Рядов вокселей в чанке с рамкой вдоль одной оси. */
+const ROWS = PAD * PAD;
+
+/**
  * Greedy meshing чанка 32³ с рамкой 34³.
  * Для каждой оси d и направления dir строим маску видимых граней слоя,
  * затем жадно сливаем одинаковые (материал + AO) клетки в прямоугольники.
+ *
+ * Горячий код: вызывается тысячи раз на мир. Ряды вокселей — это биты одного числа, поэтому
+ * пустота и закрытые соседями воксели отсеиваются сразу по 32.
  */
 export function meshChunk(padded: Uint8Array, lut: PaletteLUT, origin: Vec3): ChunkMesh {
 	const kinds = lut.kinds;
-	const builders: Record<number, QuadBuilder> = {
-		1: new QuadBuilder(),
-		2: new QuadBuilder(),
-		3: new QuadBuilder(),
-	};
+	const opaque = new QuadBuilder();
+	const water = new QuadBuilder();
+	const glass = new QuadBuilder();
+	/** Что видно в клетках слоя; какие из клеток заняты, помнит `open`. */
 	const mask = new Int32Array(CHUNK * CHUNK);
-	const p: Vec3 = [0, 0, 0];
-	const q: Vec3 = [0, 0, 0];
-	const t: Vec3 = [0, 0, 0];
-
-	const solidAt = (u: number, v: number, du: number, dv: number): number => {
-		t[0] = q[0];
-		t[1] = q[1];
-		t[2] = q[2];
-		t[u] += du;
-		t[v] += dv;
-		return kinds[padded[padIndex(t[0], t[1], t[2])]] === KIND_SOLID ? 1 : 0;
-	};
+	const open = new Int32Array(CHUNK);
+	const solid = new Uint8Array(PAD_VOLUME);
+	// По набору рядов вдоль каждой оси. Ряд вдоль u: номер — место по d (быстрее) и по v.
+	const filled = new Int32Array(ROWS * 3);
+	const closed = new Int32Array(ROWS * 3);
+	for (let z = 0, i = 0; z < PAD; z++)
+		for (let y = 0; y < PAD; y++)
+			for (let x = 0; x < PAD; x++, i++) {
+				const id = padded[i];
+				if (id === 0) continue;
+				const kind = kinds[id];
+				const wall = kind === KIND_SOLID;
+				if (wall) solid[i] = 1;
+				// Сдвиг берёт номер бита по модулю 32, поэтому рамку вдоль ряда пропускаем явно.
+				if (y > 0 && y <= CHUNK) {
+					const row = x + PAD * z;
+					if (kind !== KIND_TAKEN) filled[row] |= 1 << (y - 1);
+					if (wall || kind === KIND_TAKEN) closed[row] |= 1 << (y - 1);
+				}
+				if (z > 0 && z <= CHUNK) {
+					const row = ROWS + y + PAD * x;
+					if (kind !== KIND_TAKEN) filled[row] |= 1 << (z - 1);
+					if (wall || kind === KIND_TAKEN) closed[row] |= 1 << (z - 1);
+				}
+				if (x > 0 && x <= CHUNK) {
+					const row = ROWS * 2 + z + PAD * y;
+					if (kind !== KIND_TAKEN) filled[row] |= 1 << (x - 1);
+					if (wall || kind === KIND_TAKEN) closed[row] |= 1 << (x - 1);
+				}
+			}
+	const first = STRIDE[0] + STRIDE[1] + STRIDE[2];
 
 	for (let d = 0; d < 3; d++) {
 		const u = (d + 1) % 3;
 		const v = (d + 2) % 3;
-		for (const dir of [1, -1]) {
+		const sd = STRIDE[d];
+		const su = STRIDE[u];
+		const sv = STRIDE[v];
+		for (let dir = 1; dir >= -1; dir -= 2) {
+			const face = d * 2 + (dir > 0 ? 1 : 0);
+			const ahead = dir * sd;
 			for (let i = 0; i < CHUNK; i++) {
 				// 1. Маска видимых граней слоя i.
+				let any = 0;
 				for (let b = 0; b < CHUNK; b++) {
-					for (let a = 0; a < CHUNK; a++) {
-						p[d] = i;
-						p[u] = a;
-						p[v] = b;
-						const A = padded[padIndex(p[0], p[1], p[2])];
-						let key = 0;
-						if (A !== 0 && kinds[A] !== KIND_TAKEN) {
-							q[0] = p[0];
-							q[1] = p[1];
-							q[2] = p[2];
-							q[d] += dir;
-							const B = padded[padIndex(q[0], q[1], q[2])];
-							const visible =
-								B === 0 || (kinds[B] < KIND_TAKEN && kinds[B] !== KIND_SOLID && B !== A);
-							if (visible) {
-								const su0 = solidAt(u, v, -1, 0);
-								const su1 = solidAt(u, v, 1, 0);
-								const sv0 = solidAt(u, v, 0, -1);
-								const sv1 = solidAt(u, v, 0, 1);
-								const c0 = vertexAO(su0, sv0, solidAt(u, v, -1, -1));
-								const c1 = vertexAO(su1, sv0, solidAt(u, v, 1, -1));
-								const c2 = vertexAO(su1, sv1, solidAt(u, v, 1, 1));
-								const c3 = vertexAO(su0, sv1, solidAt(u, v, -1, 1));
-								key = A | ((c0 | (c1 << 2) | (c2 << 4) | (c3 << 6)) << 8);
-							}
-						}
-						mask[a + b * CHUNK] = key;
-					}
-				}
-
-				// 2. Жадное слияние прямоугольников.
-				for (let b = 0; b < CHUNK; b++) {
-					for (let a = 0; a < CHUNK;) {
-						const key = mask[a + b * CHUNK];
-						if (key === 0) {
-							a++;
+					const row = d * ROWS + i + 1 + PAD * (b + 1);
+					let left = filled[row] & ~closed[row + dir];
+					let seen = left;
+					const start = first + i * sd + b * sv;
+					while (left !== 0) {
+						const bit = left & -left;
+						left ^= bit;
+						const a = 31 - Math.clz32(bit);
+						const at = start + a * su;
+						const A = padded[at];
+						const q = at + ahead;
+						// Между двумя вокселями одной воды или стекла границы нет.
+						if (padded[q] === A) {
+							seen ^= bit;
 							continue;
 						}
+						const around =
+							solid[q - su] |
+							(solid[q + su] << 1) |
+							(solid[q - sv] << 2) |
+							(solid[q + sv] << 3) |
+							(solid[q - su - sv] << 4) |
+							(solid[q + su - sv] << 5) |
+							(solid[q + su + sv] << 6) |
+							(solid[q - su + sv] << 7);
+						mask[a + b * CHUNK] = A | (AO_OF[around] << 8);
+					}
+					open[b] = seen;
+					any |= seen;
+				}
+				if (any === 0) continue;
+
+				// 2. Жадное слияние прямоугольников.
+				const plane = origin[d] + i + (dir > 0 ? 1 : 0);
+				for (let b = 0; b < CHUNK; b++) {
+					const row = b * CHUNK;
+					while (open[b] !== 0) {
+						const a = 31 - Math.clz32(open[b] & -open[b]);
+						const key = mask[row + a];
 						let w = 1;
-						while (a + w < CHUNK && mask[a + w + b * CHUNK] === key) w++;
+						while (a + w < CHUNK && (open[b] >>> (a + w)) & 1 && mask[row + a + w] === key) w++;
+						const span = (w === CHUNK ? -1 : (1 << w) - 1) << a;
 						let h = 1;
-						grow: while (b + h < CHUNK) {
-							for (let x = 0; x < w; x++) {
-								if (mask[a + x + (b + h) * CHUNK] !== key) break grow;
-							}
+						grow: while (b + h < CHUNK && (open[b + h] & span) === span) {
+							const next = row + h * CHUNK + a;
+							for (let x = 0; x < w; x++) if (mask[next + x] !== key) break grow;
 							h++;
 						}
+						for (let y = 0; y < h; y++) open[b + y] &= ~span;
 
 						const material = key & 255;
-						p[d] = origin[d] + i + (dir > 0 ? 1 : 0);
-						p[u] = origin[u] + a;
-						p[v] = origin[v] + b;
-						const face = d * 2 + (dir > 0 ? 1 : 0);
-						builders[kinds[material]].push(
-							(p[0] | (p[1] << 11) | ((w - 1) << 22) | ((h - 1) << 27)) >>> 0,
-							(p[2] | (face << 11) | (material << 14) | ((key >> 8) << 22)) >>> 0,
+						const pu = origin[u] + a;
+						const pv = origin[v] + b;
+						const px = d === 0 ? plane : u === 0 ? pu : pv;
+						const py = d === 1 ? plane : u === 1 ? pu : pv;
+						const pz = d === 2 ? plane : u === 2 ? pu : pv;
+						const kind = kinds[material];
+						(kind === KIND_SOLID ? opaque : kind === KIND_WATER ? water : glass).push(
+							(px | (py << 11) | ((w - 1) << 22) | ((h - 1) << 27)) >>> 0,
+							(pz | (face << 11) | (material << 14) | ((key >> 8) << 22)) >>> 0,
 						);
-
-						for (let y = 0; y < h; y++) {
-							for (let x = 0; x < w; x++) mask[a + x + (b + y) * CHUNK] = 0;
-						}
-						a += w;
 					}
 				}
 			}
 		}
 	}
 
-	const opaque = builders[1].build();
-	if (opaque) gather(opaque);
-	return { opaque, water: builders[2].build(), glass: builders[3].build() };
-}
-
-/** Буферы меша для передачи из воркера без копирования. */
-export function meshTransferables(mesh: ChunkMesh): ArrayBuffer[] {
-	return [mesh.opaque, mesh.water, mesh.glass]
-		.filter((data) => data !== null)
-		.map((data) => data.buffer as ArrayBuffer);
+	const quads = opaque.build();
+	if (quads) gather(quads);
+	return { opaque: quads, water: water.build(), glass: glass.build() };
 }

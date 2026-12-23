@@ -9,7 +9,6 @@ import {
 	checkEntities,
 	entityWarnings,
 	lintWarnings,
-	SIZE_LIMIT_BYTES,
 	SLUG_RE,
 	toSceneConfig,
 } from '#sdk';
@@ -52,16 +51,11 @@ for (const slug of targets) {
 		const started = performance.now();
 		const { stats, result } = await bakeToVxb(diorama);
 		const ms = Math.round(performance.now() - started);
-		if (stats.bytes > SIZE_LIMIT_BYTES) {
-			throw new Error(
-				`.vxb весит ${formatBytes(stats.bytes)} — больше лимита ${formatBytes(SIZE_LIMIT_BYTES)}`,
-			);
-		}
 		console.log(
 			`  «${diorama.meta.title}» · ${diorama.meta.createdAt} · ${diorama.meta.author.model} · size ${diorama.size.join('×')}`,
 		);
 		console.log(
-			`  вокселей ${stats.voxels.toLocaleString('ru-RU')} · чанков ${stats.chunks} · материалов ${stats.materials} · ${formatBytes(stats.bytes)} · ${ms} мс`,
+			`  вокселей ${stats.voxels.toLocaleString('ru-RU')} · чанков ${stats.chunks} · материалов ${stats.materials} · граней ${stats.quads.toLocaleString('ru-RU')} · ${formatBytes(stats.bytes)} · ${ms} мс`,
 		);
 		const entityStats = checkEntities(diorama, result);
 		if (entityStats.entities > 0) {

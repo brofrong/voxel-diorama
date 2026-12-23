@@ -8,8 +8,8 @@ export {
 	bakeDiorama,
 	bakeToVxb,
 	bakeWarnings,
-	SIZE_LIMIT_BYTES,
-	SIZE_WARN_BYTES,
+	HEAVY_BYTES,
+	HEAVY_QUADS,
 } from './bake.ts';
 export type { BlobOptions, ConeOptions, CurveOptions, ShadeOptions } from './builder/canvas.ts';
 export { lettering, type LetteringOptions } from './builder/lettering.ts';

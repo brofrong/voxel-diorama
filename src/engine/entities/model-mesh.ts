@@ -1,7 +1,8 @@
 import type { VoxelModelData } from '../types.ts';
 import { CHUNK } from '../voxel/constants.ts';
-import { type ChunkMesh, meshChunk, type QuadData } from '../voxel/mesher.ts';
+import { type ChunkMesh, meshChunk } from '../voxel/mesher.ts';
 import { buildPaletteLUT } from '../voxel/palette.ts';
+import { joinMeshes } from '../voxel/parts.ts';
 import { VoxelWorld } from '../voxel/world.ts';
 
 /**
@@ -27,21 +28,5 @@ export function meshModel(model: VoxelModelData): ChunkMesh {
 			coord[2] * CHUNK,
 		]),
 	);
-	return {
-		opaque: concat(chunks.map((c) => c.opaque)),
-		water: concat(chunks.map((c) => c.water)),
-		glass: concat(chunks.map((c) => c.glass)),
-	};
-}
-
-function concat(parts: Array<QuadData | null>): QuadData | null {
-	const filled = parts.filter((p) => p !== null);
-	if (filled.length <= 1) return filled[0] ?? null;
-	const out = new Uint32Array(filled.reduce((n, p) => n + p.length, 0));
-	let at = 0;
-	for (const part of filled) {
-		out.set(part, at);
-		at += part.length;
-	}
-	return out;
+	return joinMeshes(chunks);
 }

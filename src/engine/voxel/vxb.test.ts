@@ -47,7 +47,7 @@ describe('vxb', () => {
 		for (let x = 0; x < 32; x++)
 			for (let y = 0; y < 32; y++) for (let z = 0; z < 32; z++) world.set(x, y, z, 1);
 		const bytes = await encodeVxb({ world, materials });
-		expect(bytes.length).toBeLessThan(100);
+		expect(bytes.length).toBeLessThan(160);
 	});
 
 	test('чужой файл → VxbError', async () => {

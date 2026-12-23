@@ -25,5 +25,7 @@ export const padIndex = (x: number, y: number, z: number): number =>
 
 /** Во сколько раз мелкие воксели (`w.detail`) меньше обычных. */
 export const DETAIL = 4;
-/** Мир с мелкими вокселями — не больше этого по каждой оси (сетка деталей до 1024). */
-export const DETAIL_MAX_SIZE = 256;
+/** Дальше не хватает формата `.vxb` и номеров кусков мира (`packPlace`). */
+export const MAX_SIZE = 4096;
+/** Объём, который запекание ещё держит в памяти сплошной сеткой. */
+export const MAX_VOLUME = 2 ** 30;

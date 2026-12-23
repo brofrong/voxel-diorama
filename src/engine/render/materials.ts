@@ -1,4 +1,5 @@
 import {
+	abs,
 	cameraViewMatrix,
 	color,
 	context,
@@ -44,6 +45,7 @@ import {
 } from 'three/webgpu';
 
 import type { BaseStyle } from '../types.ts';
+import type { VoxelLayer } from '../voxel/parts.ts';
 import { PATCH_PERIOD, PATCH_SCALE, patchTexels } from '../voxel/patches.ts';
 import type { PaletteAtlas } from './palette-atlas.ts';
 import type { QuadStore } from './quad-store.ts';
@@ -51,7 +53,6 @@ import { quadNodes, type QuadPixel } from './quads.ts';
 import type { AtmosphereUniforms } from './uniforms.ts';
 import type { VolumeLight } from './volume-light.ts';
 
-export type VoxelLayer = 'opaque' | 'water' | 'glass';
 export type VoxelMaterial = MeshLambertNodeMaterial | MeshStandardNodeMaterial;
 
 const WAVE_AMPLITUDE = 0.08;
@@ -181,27 +182,30 @@ export interface WorldShading {
 
 /**
  * Сборка мира: кусочки падают на свои места снизу вверх, каждый со своей задержкой. `grow` —
- * размер кусочка вокруг своего центра, `lift` — насколько он ещё высоко (в вокселях меша).
+ * размер кусочка вокруг своего центра, `lift` — насколько он ещё высоко (в вокселях меша),
+ * `start` — где начинается меш.
+ * Сущности собираются вместе с миром, каждая от своего низа: окружение диорамы стоит вокруг неё
+ * отдельными моделями и появляться должно так же.
  * Ветвление настоящее: у собранного мира это почти ничего не стоит.
  */
 export function assembling(
 	center: Node<'vec3'>,
+	start: Node<'vec3'>,
 	worldScale: Node<'float'>,
 	u: AtmosphereUniforms,
 ): { grow: Node<'float'>; lift: Node<'float'> } {
 	const state = Fn(() => {
 		const result = vec2(1, 0).toVar();
-		If(u.assembly.lessThan(1).and(worldScale.greaterThan(0)), () => {
-			const place = center.mul(worldScale);
-			const order = place.y
-				.div(u.worldHeight)
+		If(u.assembly.lessThan(1), () => {
+			const size = abs(worldScale);
+			const place = center.add(start).mul(size);
+			// Декорация вокруг мира бывает вдвое выше него — собирается она за то же время.
+			const order = saturate(place.y.div(u.worldHeight))
 				.mul(0.6)
 				.add(hash(floor(place.x.div(6)).add(floor(place.z.div(6)).mul(57))).mul(0.25));
 			const settle = saturate(u.assembly.mul(1.15).sub(order).div(0.3));
 			const away = pow(oneMinus(settle), 3);
-			result.assign(
-				vec2(smoothstep(0, 0.6, settle), away.mul(u.worldHeight).mul(0.6).div(worldScale)),
-			);
+			result.assign(vec2(smoothstep(0, 0.6, settle), away.mul(u.worldHeight).mul(0.6).div(size)));
 		});
 		return result;
 	})().toVar();
@@ -212,10 +216,11 @@ export function assembling(
 export function assembledVertex(
 	position: Node<'vec3'>,
 	center: Node<'vec3'>,
+	start: Node<'vec3'>,
 	worldScale: Node<'float'>,
 	u: AtmosphereUniforms,
 ): Node<'vec3'> {
-	const { grow, lift } = assembling(center, worldScale, u);
+	const { grow, lift } = assembling(center, start, worldScale, u);
 	return center.add(position.sub(center).mul(grow)).add(vec3(0, lift, 0));
 }
 
@@ -245,13 +250,19 @@ export function createVoxelMaterial(
 	const albedo = look.xyz;
 
 	if (mesh) {
-		material.positionNode = assembledVertex(mesh.position, mesh.center, mesh.worldScale, u);
+		material.positionNode = assembledVertex(
+			mesh.position,
+			mesh.center,
+			mesh.start,
+			mesh.worldScale,
+			u,
+		);
 		// three перемножал бы матрицы вида и меша для каждой вершины; две проекции подряд дешевле.
 		material.setupPositionView = () =>
 			cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(positionLocal, 1))).xyz;
 	}
 
-	const { normal, local, world, worldNormal } = quad;
+	const { normal, local, start, world, worldNormal } = quad;
 	const viewNormal = cameraViewMatrix.mul(vec4(worldNormal, 0)).xyz;
 	const lit = volume.at(world, worldNormal);
 	material.lightMapNode = lit.light;
@@ -259,7 +270,9 @@ export function createVoxelMaterial(
 	// Центр грани сдвигаем на полшага внутрь — попадаем ровно в свой воксель; +4096 — чтобы
 	// отрицательные координаты не ломали беззнаковый хеш. Координаты — воксели меша: у мира
 	// это мировые воксели, у сущностей — воксели модели (шум «приклеен» к модели).
-	const cell = floor(local.sub(normal.mul(0.5))).add(4096);
+	const cell = floor(local.sub(normal.mul(0.5)))
+		.add(start)
+		.add(4096);
 	const noise = voxelNoise(cell);
 	const base = shadeVariation(albedo, traits.x, noise).mul(quad.ao);
 	material.emissiveNode = albedo.mul(emission).mul(u.emissiveScale);

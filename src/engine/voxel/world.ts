@@ -66,20 +66,23 @@ export class VoxelWorld {
 	/** Чанк 34³ с рамкой из соседей — вход для мешера. */
 	extractPadded(cx: number, cy: number, cz: number): Uint8Array {
 		const out = new Uint8Array(PAD_VOLUME);
-		const center = this.chunks.get(VoxelWorld.key(cx, cy, cz))?.data;
-		const ox = cx * CHUNK;
-		const oy = cy * CHUNK;
-		const oz = cz * CHUNK;
-		for (let z = -1; z <= CHUNK; z++) {
-			for (let y = -1; y <= CHUNK; y++) {
-				for (let x = -1; x <= CHUNK; x++) {
-					const interior = x >= 0 && y >= 0 && z >= 0 && x < CHUNK && y < CHUNK && z < CHUNK;
-					out[padIndex(x, y, z)] = interior
-						? (center?.[chunkIndex(x, y, z)] ?? 0)
-						: this.get(ox + x, oy + y, oz + z);
+		// От каждого из 27 чанков нужен свой кусок: от середины — весь, от соседа — крайний слой.
+		for (let dz = -1; dz <= 1; dz++)
+			for (let dy = -1; dy <= 1; dy++)
+				for (let dx = -1; dx <= 1; dx++) {
+					const data = this.chunks.get(VoxelWorld.key(cx + dx, cy + dy, cz + dz))?.data;
+					if (!data) continue;
+					const [x0, y0, z0] = [dx, dy, dz].map((o) => (o < 0 ? CHUNK - 1 : 0));
+					const [y1, z1] = [dy, dz].map((o) => (o > 0 ? 1 : CHUNK));
+					for (let z = z0; z < z1; z++)
+						for (let y = y0; y < y1; y++) {
+							const to = padIndex(x0 + dx * CHUNK, y + dy * CHUNK, z + dz * CHUNK);
+							const from = chunkIndex(x0, y, z);
+							// Коротким рядам обычный цикл выгоднее, чем `set` с `subarray`.
+							const count = dx === 0 ? CHUNK : 1;
+							for (let i = 0; i < count; i++) out[to + i] = data[from + i];
+						}
 				}
-			}
-		}
 		return out;
 	}
 

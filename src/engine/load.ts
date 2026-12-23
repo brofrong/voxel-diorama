@@ -15,6 +15,8 @@ export async function fetchBytes(
 	url: string,
 	onProgress?: (progress: number) => void,
 	fetchImpl: Fetcher = (u) => fetch(u),
+	/** Получает каждый скачанный кусок, не дожидаясь конца. */
+	onPart?: (part: Uint8Array) => void,
 ): Promise<Uint8Array> {
 	let response: Response;
 	try {
@@ -29,6 +31,7 @@ export async function fetchBytes(
 	const total = Number(response.headers.get('content-length')) || 0;
 	if (!response.body) {
 		const bytes = new Uint8Array(await response.arrayBuffer());
+		onPart?.(bytes);
 		onProgress?.(1);
 		return bytes;
 	}
@@ -39,6 +42,7 @@ export async function fetchBytes(
 		const { done, value } = await reader.read();
 		if (done) break;
 		parts.push(value);
+		onPart?.(value);
 		received += value.length;
 		if (total > 0) onProgress?.(Math.min(1, received / total));
 	}

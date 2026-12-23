@@ -2,12 +2,12 @@ import { Group } from 'three/webgpu';
 
 import { pickSphere } from '../play/pick.ts';
 import { applyReaction, groupOf, Reaction, type ReactionOffset } from '../play/reactions.ts';
-import type { VoxelLayer, VoxelMaterial } from '../render/materials.ts';
+import type { VoxelMaterial } from '../render/materials.ts';
 import type { PaletteAtlas } from '../render/palette-atlas.ts';
 import type { QuadStore } from '../render/quad-store.ts';
 import { VoxelBody, VoxelGroup, type VoxelPart, voxelParts } from '../render/voxel-group.ts';
 import type { EntityInstance, Vec3, VoxelModelData } from '../types.ts';
-import { LAYERS } from '../world-mesh.ts';
+import { meshParts, type VoxelLayer } from '../voxel/parts.ts';
 import { meshModel } from './model-mesh.ts';
 
 interface LiveInstance {
@@ -106,11 +106,7 @@ export class EntityLayer {
 		const cached = this.parts.get(model);
 		if (cached) return cached;
 		const row = this.palette.rowFor(model.materials);
-		const mesh = meshModel(model);
-		const list = LAYERS.flatMap((layer) => {
-			const quads = mesh[layer];
-			return quads ? voxelParts(this.quads, quads, layer, row, 0) : [];
-		});
+		const list = voxelParts(this.quads, meshParts(meshModel(model)), row, -model.scale);
 		this.parts.set(model, list);
 		return list;
 	}

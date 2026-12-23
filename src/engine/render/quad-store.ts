@@ -4,9 +4,16 @@ import { DataTexture, NearestFilter, RGIntegerFormat, UnsignedIntType } from 'th
 import type { QuadData } from '../voxel/mesher.ts';
 
 /** Граней в строке текстуры: степень двойки, её знает и шейдер. */
-export const STORE_SHIFT = 11;
+export const STORE_SHIFT = 12;
 export const STORE_WIDTH = 1 << STORE_SHIFT;
-const FIRST_ROWS = 64;
+const FIRST_ROWS = 32;
+
+/**
+ * Отрезки начинаются с номеров, кратных четырём: номер уходит в шейдер дробным числом, а подряд оно
+ * различает только первые 16 млн граней. С шагом 4 точности хватает на всю текстуру.
+ */
+const ALIGN = 4;
+const aligned = (count: number): number => Math.ceil(count / ALIGN) * ALIGN;
 
 /**
  * Грани всех мешей в одной текстуре: тексель — одна грань (8 байт). Вершины берут их по номеру,
@@ -31,7 +38,7 @@ export class QuadStore {
 
 	/** Кладёт грани и возвращает номер первой. */
 	add(quads: QuadData): number {
-		const count = quads.length / 2;
+		const count = aligned(quads.length / 2);
 		const hole = this.free.findIndex((h) => h.count >= count);
 		let at: number;
 		if (hole >= 0) {
@@ -53,13 +60,15 @@ export class QuadStore {
 
 	/** Отрезок больше не нужен: его займут следующие грани. */
 	remove(at: number, count: number): void {
-		if (count > 0) this.free.push({ at, count });
+		if (count > 0) this.free.push({ at, count: aligned(count) });
 	}
 
-	private reserve(count: number): void {
-		let rows = this.data.length / 2 / STORE_WIDTH;
-		if (count <= rows * STORE_WIDTH) return;
-		while (count > rows * STORE_WIDTH) rows *= 2;
+	/** Готовит место под столько граней, чтобы не расти по пути. */
+	reserve(count: number): void {
+		const had = this.data.length / 2 / STORE_WIDTH;
+		if (count <= had * STORE_WIDTH) return;
+		// С запасом под сущности, но не вдвое: у больших миров это сотня мегабайт.
+		const rows = Math.ceil(Math.max(count / STORE_WIDTH, had) * 1.25);
 		const next = new Uint32Array(rows * STORE_WIDTH * 2);
 		next.set(this.data);
 		this.data = next;

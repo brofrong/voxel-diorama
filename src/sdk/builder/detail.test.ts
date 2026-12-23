@@ -28,10 +28,11 @@ describe('w.detail', () => {
 		expect(w.world.countVoxels()).toBe(0);
 	});
 
-	test('не использовали — деталей нет; слишком большой мир — понятная ошибка', () => {
+	test('не использовали — деталей нет; размер мира их не ограничивает', () => {
 		expect(new WorldBuilder([16, 16, 16], palette, 1).detailWorld).toBeNull();
-		const big = new WorldBuilder([300, 16, 16], palette, 1);
-		expect(() => big.detail).toThrow('не больше 256');
+		const big = new WorldBuilder([1000, 16, 16], palette, 1);
+		big.detail.set([3999, 0, 0], 'stone');
+		expect(big.detailWorld?.get(3999, 0, 0)).toBeGreaterThan(0);
 	});
 
 	test('детали и свет доезжают до вьюера через .vxb; материал деталей считается использованным', async () => {

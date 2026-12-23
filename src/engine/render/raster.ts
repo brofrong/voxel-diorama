@@ -43,6 +43,7 @@ import {
 	BufferGeometry,
 	DepthTexture,
 	FloatType,
+	Frustum,
 	GreaterDepth,
 	IndirectStorageBufferAttribute,
 	InterpolationSamplingType,
@@ -72,11 +73,18 @@ import {
 	type VoxelMaterial,
 	type WorldShading,
 } from './materials.ts';
-import { loadQuad, quadPlane, quadSurface, quadVertex } from './quads.ts';
-import type { VoxelGroup } from './voxel-group.ts';
+import { loadQuad, quadPlane, quadSurface, quadVertex, unpackPlace } from './quads.ts';
+import { facesEye, type SolidPart, type VoxelGroup } from './voxel-group.ts';
 
 /** Разрядов под номер грани внутри пучка. */
 const QUAD_BITS = Math.log2(CLUSTER_QUADS);
+
+/**
+ * Пучки лежат блоками: каждый блок — одна группа потоков и целиком из одного меша. Процессор
+ * отсеивает меши за кадром и отвёрнутые от камеры, видеокарта перебирает только оставшиеся блоки.
+ */
+const BLOCK_BITS = 6;
+const BLOCK = 1 << BLOCK_BITS;
 
 /** vec4 на тело: четыре столбца матрицы «воксели → экран», свойства, три строки обратной. */
 const BODY_ROWS = 8;
@@ -87,8 +95,13 @@ const TILE = 4;
 /** Мест под все уровни: хватает на кадр 8192×8192, больше видеокарты не умеют. */
 const PYRAMID = 4_500_000;
 const LEVELS = 8;
-/** Потоков в группе: групп за один вызов не больше 65535, так что меньше брать нельзя. */
+/** Потоков в группе при проверке граней. */
 const GROUP = 128;
+/**
+ * Групп в одном ряду. Больше 65535 по одной оси видеокарта не принимает и молча пропускает весь
+ * вызов, поэтому большая работа раскладывается в несколько рядов.
+ */
+const GROUPS_IN_ROW = 32_768;
 
 /** Запас на округление, когда сравниваем глубину грани с её же следом в карте глубины. */
 const DEPTH_SLACK = 5e-7;
@@ -109,6 +122,15 @@ interface Buffers {
 	spans: StorageBufferAttribute;
 	seen: StorageBufferAttribute;
 	body: StorageBufferAttribute;
+	/** Номера блоков, которые нужно проверить в этом кадре. */
+	blocks: StorageBufferAttribute;
+}
+
+/** Где в буферах пучки одного меша. */
+interface Placed {
+	part: SolidPart;
+	first: number;
+	blocks: number;
 }
 
 interface Program {
@@ -167,14 +189,20 @@ export class VoxelRaster {
 	private readonly size = uniform(new Vector2(1, 1));
 	/** Тангенсы половин угла обзора. */
 	private readonly lens = uniform(new Vector2(1, 1));
-	/** 1 — отсечение отключено (мир собирается, и место граней знает только шейдер). */
+	/** 1 — мир собирается: место граней знает только шейдер, отсекаем лишь отвёрнутые. */
 	private readonly everything = uniform(0, 'float');
 	/** Уровни карты глубины: плиток по x и y, начало в буфере, сторона плитки. */
 	private readonly levels = Array.from({ length: LEVELS }, () => new Vector4(1, 1, 0, TILE));
 	private readonly grids = uniformArray(this.levels, 'vec4');
 	private program: Program;
 	private structure = '';
-	private used = { clusters: 0, bodies: 0 };
+	/** Меши каждого тела по порядку. */
+	private placed: Placed[][] = [];
+	/** Номер блока без пучков: он идёт в работу, когда в кадре нет ни одного меша. */
+	private vacant = 0;
+	private readonly frustum = new Frustum();
+	private readonly sphere = new Sphere();
+	private expected = { clusters: 0, quads: 0, bodies: 0 };
 	private readonly state = {} as RendererUtils.RendererState;
 	private readonly drawing = new Vector2();
 	private readonly toClip = new Matrix4();
@@ -211,8 +239,11 @@ export class VoxelRaster {
 			spans: new StorageBufferAttribute(new Uint32Array(clusters * 4), 4),
 			seen: new StorageBufferAttribute(new Uint32Array(clusters), 1),
 			body: new StorageBufferAttribute(bodies * BODY_ROWS, 4),
+			blocks: new StorageBufferAttribute(new Uint32Array(clusters / BLOCK), 1),
 		};
-		const listed = new StorageBufferAttribute(new Uint32Array(quads + 2 * CLUSTER_QUADS), 1);
+		// Список не длиннее, чем видеокарта даёт в одном буфере: лишнее она молча отбросит.
+		const longest = Math.min(quads + 2 * CLUSTER_QUADS, storageLimit(this.renderer) / 4);
+		const listed = new StorageBufferAttribute(new Uint32Array(longest), 1);
 		/** Сколько граней отобрано в каждый заход и сколько пучков открыто. */
 		const counted = new StorageBufferAttribute(new Uint32Array(3), 1);
 		const opened = new StorageBufferAttribute(new Uint32Array(clusters), 1);
@@ -229,6 +260,13 @@ export class VoxelRaster {
 		const boxes = storage(buffers.boxes, 'vec4').toReadOnly();
 		const spans = storage(buffers.spans, 'uvec4').toReadOnly();
 		const body = storage(buffers.body, 'vec4').toReadOnly();
+		const blocks = storage(buffers.blocks, 'uint').toReadOnly();
+		/** Номер пучка для потока. */
+		const clusterId = (): Uint =>
+			(blocks.element(instanceIndex.shiftRight(uint(BLOCK_BITS))) as unknown as Uint)
+				.shiftLeft(uint(BLOCK_BITS))
+				.bitOr(instanceIndex.bitAnd(uint(BLOCK - 1)))
+				.toConst() as unknown as Uint;
 		const seen = storage(buffers.seen, 'uint').toAtomic();
 		const open = storage(opened, 'uint');
 		const groupCount = storage(groups, 'uint');
@@ -304,24 +342,30 @@ export class VoxelRaster {
 		const onScreen = (from: Node<'vec2'>, to: Node<'vec2'>) =>
 			from.x.lessThan(1).and(from.y.lessThan(1)).and(to.x.greaterThan(0)).and(to.y.greaterThan(0));
 
-		/** Виден ли пучок хоть краем: 1 или 0. */
-		const clusterVisible = (span: Node<'uvec4'>, late: boolean): Uint => {
-			const id = instanceIndex;
+		/** Смотрит ли пучок на камеру: иначе она позади всех его плоскостей. */
+		const facing = (span: Node<'uvec4'>, low: Node<'vec3'>, high: Node<'vec3'>): Node<'bool'> => {
 			const owner = span.z;
 			const face = span.y.shiftRight(uint(8));
-			const visible = uint(0).toVar();
-			const low = boxes.element(id.mul(uint(2))).xyz.toConst();
-			const high = boxes.element(id.mul(uint(2)).add(uint(1))).xyz.toConst();
-			// Обратная сторона: камера позади всех плоскостей пучка.
 			const eye = vec3(bodyRow(owner, 5).w, bodyRow(owner, 6).w, bodyRow(owner, 7).w);
 			const axis = face.shiftRight(uint(1));
 			const along = (v: Node<'vec3'>): Float =>
 				axis.equal(uint(0)).select(v.x, axis.equal(uint(1)).select(v.y, v.z));
-			const facing = face
+			return face
 				.bitAnd(uint(1))
 				.equal(uint(1))
 				.select(along(eye).greaterThan(along(low)), along(eye).lessThan(along(high)));
-			If(facing, () => {
+		};
+		const boxOf = (id: Uint) => ({
+			low: boxes.element(id.mul(uint(2))).xyz.toConst(),
+			high: boxes.element(id.mul(uint(2)).add(uint(1))).xyz.toConst(),
+		});
+
+		/** Виден ли пучок хоть краем: 1 или 0. */
+		const clusterVisible = (id: Uint, span: Node<'uvec4'>, late: boolean): Uint => {
+			const owner = span.z;
+			const visible = uint(0).toVar();
+			const { low, high } = boxOf(id);
+			If(facing(span, low, high), () => {
 				const size = high.sub(low);
 				const base = clipOf(owner).mul(vec4(low, 1)).toConst();
 				const dx = bodyRow(owner, 0).mul(size.x).toConst();
@@ -396,18 +440,27 @@ export class VoxelRaster {
 
 		/** Первый заход: грани, которые были видны в прошлом кадре. */
 		const recall = Fn(() => {
-			const id = instanceIndex;
+			const id = clusterId();
 			const span = spanAt(id);
 			const count = span.y.bitAnd(uint(255)).toConst() as unknown as Uint;
 			const bits = this.everything
 				.greaterThan(0)
 				.select(everyQuad(count), atomicLoad(seen.element(id)) as unknown as Uint)
 				.toVar() as unknown as Uint;
-			If(bodyRow(span.z, 4).z.lessThanEqual(0), () => {
+			// Хвост блока, где пучков уже нет.
+			If(count.equal(uint(0)), () => {
 				bits.assign(uint(0));
 			});
 			If(bits.notEqual(uint(0)).and(this.everything.equal(0)), () => {
-				If(clusterVisible(span, false).equal(uint(0)), () => {
+				If(clusterVisible(id, span, false).equal(uint(0)), () => {
+					bits.assign(uint(0));
+				});
+			}).ElseIf(bits.notEqual(uint(0)), () => {
+				// Мир собирается: кусочки ещё в воздухе, выше своих мест. Боковые грани при этом остаются
+				// в своих плоскостях, а вот низ летящего кусочка виден и тогда, когда потом будет скрыт.
+				const { low, high } = boxOf(id);
+				const bottom = span.y.shiftRight(uint(8)).equal(uint(2));
+				If(bottom.or(facing(span, low, high)).not(), () => {
 					bits.assign(uint(0));
 				});
 			});
@@ -422,28 +475,26 @@ export class VoxelRaster {
 					});
 				});
 			});
-		})().compute(clusters);
+		})().compute(clusters, [BLOCK]);
 
 		/** Второй заход, пучки: какие из них не закрыты целиком. */
 		const sift = Fn(() => {
-			const id = instanceIndex;
+			const id = clusterId();
 			const span = spanAt(id);
 			const count = span.y.bitAnd(uint(255));
-			If(this.everything.greaterThan(0), () => {
-				atomicStore(seen.element(id), everyQuad(count) as never);
-			}).Else(() => {
-				const visible = uint(0).toVar();
-				If(bodyRow(span.z, 4).z.greaterThan(0), () => {
-					visible.assign(clusterVisible(span, true));
+			If(count.equal(uint(0)), () => {})
+				.ElseIf(this.everything.greaterThan(0), () => {
+					atomicStore(seen.element(id), everyQuad(count) as never);
+				})
+				.Else(() => {
+					If(clusterVisible(id, span, true).equal(uint(1)), () => {
+						const slot = atomicAdd(counts.element(uint(2)), uint(1)) as unknown as Uint;
+						open.element(slot).assign(id);
+					}).Else(() => {
+						atomicStore(seen.element(id), uint(0));
+					});
 				});
-				If(visible.equal(uint(1)), () => {
-					const slot = atomicAdd(counts.element(uint(2)), uint(1)) as unknown as Uint;
-					open.element(slot).assign(id);
-				}).Else(() => {
-					atomicStore(seen.element(id), uint(0));
-				});
-			});
-		})().compute(clusters);
+		})().compute(clusters, [BLOCK]);
 
 		/** Второй заход, грани открытых пучков: поток на грань, чтобы работа делилась поровну. */
 		const inspect = Fn(() => {
@@ -471,7 +522,16 @@ export class VoxelRaster {
 		const share = Fn(() => {
 			const total = atomicLoad(counts.element(uint(2))) as unknown as Uint;
 			const threads = total.mul(uint(CLUSTER_QUADS));
-			groupCount.element(uint(0)).assign(threads.add(uint(GROUP - 1)).div(uint(GROUP)));
+			const needed = threads
+				.add(uint(GROUP - 1))
+				.div(uint(GROUP))
+				.toConst();
+			const rows = needed.add(uint(GROUPS_IN_ROW - 1)).div(uint(GROUPS_IN_ROW));
+			groupCount
+				.element(uint(0))
+				.assign(rows.greaterThan(uint(1)).select(uint(GROUPS_IN_ROW), needed));
+			// Лишние группы последнего ряда увидят, что пучков для них нет.
+			groupCount.element(uint(1)).assign(rows);
 		})().compute(1, [1]);
 
 		const depth = this.depth;
@@ -518,7 +578,8 @@ export class VoxelRaster {
 				int(base.add(code.bitAnd(uint(CLUSTER_QUADS - 1)))),
 			).toVar() as unknown as Node<'uvec2'>;
 			const v = quadVertex(quad, int(vertexIndex));
-			const place = assembledVertex(v.position, v.center, bodyRow(owner, 4).y, u);
+			const traits = bodyRow(owner, 4).toConst() as unknown as Vec4;
+			const place = assembledVertex(v.position, v.center, unpackPlace(traits.w), traits.y, u);
 			const material = new NodeMaterial();
 			material.fog = false;
 			material.lights = false;
@@ -583,7 +644,8 @@ export class VoxelRaster {
 		const worldScale = traits.y;
 
 		const plane = quadPlane(quad);
-		const { grow, lift } = assembling(plane.center, worldScale, u);
+		const start = unpackPlace(traits.w).toVar() as unknown as Node<'vec3'>;
+		const { grow, lift } = assembling(plane.center, start, worldScale, u);
 		const ndc = screenCoordinate.xy.div(this.size).mul(vec2(2, -2)).add(vec2(-1, 1));
 		const toView = vec3(ndc.mul(this.lens), -1);
 		const toWorld = cameraWorldMatrix.mul(vec4(toView, 0)).xyz.toVar();
@@ -611,6 +673,7 @@ export class VoxelRaster {
 		const material = createVoxelMaterial('opaque', this.shading, {
 			...surface,
 			local,
+			start,
 			world,
 			view,
 			worldNormal,
@@ -619,7 +682,20 @@ export class VoxelRaster {
 		});
 		// Переменную three объявляет там, где она понадобилась впервые, а это может оказаться внутри
 		// ветвления. Поэтому всё общее считаем в самом начале.
-		const shared = [code, span, quad, traits, ...rows, toWorld, direction, t, local, world, view];
+		const shared = [
+			code,
+			span,
+			quad,
+			traits,
+			...rows,
+			start,
+			toWorld,
+			direction,
+			t,
+			local,
+			world,
+			view,
+		];
 		const setupClipping = material.setupClipping.bind(material);
 		material.setupClipping = (builder) => {
 			const { stack } = builder as unknown as { stack: { addToStack(node: Node): void } };
@@ -645,11 +721,11 @@ export class VoxelRaster {
 			camera.updateProjectionMatrix();
 		}
 		camera.updateMatrixWorld();
+		this.everything.value = this.shading.uniforms.assembly.value < 1 ? 1 : 0;
 		this.collect(groups);
 		this.pose(camera, groups);
-		this.surface.visible = this.used.clusters > 0;
+		this.surface.visible = this.placed.length > 0;
 		if (!this.surface.visible) return;
-		this.everything.value = this.shading.uniforms.assembly.value < 1 ? 1 : 0;
 
 		const { early, late, scenes } = this.program;
 		void renderer.compute(early as never);
@@ -661,6 +737,11 @@ export class VoxelRaster {
 		renderer.autoClear = false;
 		renderer.render(scenes[1], camera);
 		RendererUtils.restoreRendererState(renderer, state);
+	}
+
+	/** Сколько всего будет в мире, который ещё грузится: программы не придётся собирать дважды. */
+	expect(most: { clusters: number; quads: number; bodies: number }): void {
+		this.expected = most;
 	}
 
 	/** Прежний проход сцены освободил и общую глубину: следующий кадр заведёт её заново. */
@@ -699,38 +780,50 @@ export class VoxelRaster {
 		const structure = groups.map((g) => `${g.id}:${g.bodies.length}`).join('|');
 		if (structure === this.structure) return;
 		this.structure = structure;
-		let clusters = 0;
+		let clusters = BLOCK;
 		let bodies = 0;
 		let quads = 0;
 		for (const group of groups)
 			for (const body of group.bodies) {
 				bodies++;
 				for (const part of body.solid) {
-					clusters += part.clusters.count;
+					clusters += Math.ceil(part.clusters.count / BLOCK) * BLOCK;
 					quads += part.clusters.quads;
 				}
 			}
 		const { buffers } = this.program;
-		if (clusters > buffers.clusters || bodies > buffers.bodies || quads > buffers.quads) {
+		const most = {
+			clusters: Math.max(clusters, this.expected.clusters),
+			bodies: Math.max(bodies, this.expected.bodies),
+			quads: Math.max(quads, this.expected.quads),
+		};
+		if (
+			most.clusters > buffers.clusters ||
+			most.bodies > buffers.bodies ||
+			most.quads > buffers.quads
+		) {
 			const old = this.program;
 			this.program = this.build(
-				room(buffers.clusters, clusters),
-				room(buffers.bodies, bodies),
-				room(buffers.quads, quads),
+				room(buffers.clusters, most.clusters),
+				room(buffers.bodies, most.bodies),
+				room(buffers.quads, most.quads),
 			);
 			this.surface.material = this.program.material;
 			old.dispose();
 			this.countTiles();
 		}
-		this.used = { clusters, bodies };
-		for (const node of this.program.culls) node.count = Math.max(1, clusters);
-
 		const { boxes, spans, seen } = this.program.buffers;
 		let at = 0;
 		let index = 0;
+		this.placed = [];
 		for (const group of groups)
 			for (const body of group.bodies) {
-				for (const { base, clusters: list } of body.solid)
+				const placed: Placed[] = [];
+				this.placed.push(placed);
+				for (const part of body.solid) {
+					const { base, clusters: list } = part;
+					const blocks = Math.ceil(list.count / BLOCK);
+					placed.push({ part, first: at / BLOCK, blocks });
 					for (let i = 0; i < list.count; i++, at++) {
 						for (let k = 0; k < 3; k++) {
 							boxes.array[at * 8 + k] = list.boxes[i * 6 + k];
@@ -740,31 +833,40 @@ export class VoxelRaster {
 						spans.array[at * 4 + 1] = list.spans[i * 2 + 1];
 						spans.array[at * 4 + 2] = index;
 					}
+					for (; at % BLOCK !== 0; at++) spans.array[at * 4 + 1] = 0;
+				}
 				index++;
 			}
+		this.vacant = at / BLOCK;
+		for (let i = 0; i < BLOCK; i++, at++) spans.array[at * 4 + 1] = 0;
 		upload(boxes, at * 8);
 		upload(spans, at * 4);
 		// Кто виден, пока неизвестно: первый кадр целиком нарисует второй заход.
 		upload(seen, at);
 	}
 
-	/** Матрицы и видимость тел на этот кадр. */
+	/** Матрицы тел на этот кадр и список блоков, которые могут быть видны. */
 	private pose(camera: PerspectiveCamera, groups: readonly VoxelGroup[]): void {
-		const { body: attribute } = this.program.buffers;
+		const { body: attribute, blocks } = this.program.buffers;
+		const list = blocks.array as Uint32Array;
+		let listed = 0;
+		let index = 0;
 		const data = attribute.array as Float32Array;
 		const eye = camera.position;
 		const projection = camera.projectionMatrix.elements;
 		this.lens.value.set(1 / projection[0], 1 / projection[5]);
 		this.toClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+		this.frustum.setFromProjectionMatrix(this.toClip, camera.coordinateSystem);
 		let at = 0;
 		for (const group of groups)
 			for (const { frame, shown } of group.bodies) {
+				const placed = this.placed[index++];
 				if (frame && shown) {
 					this.matrix.multiplyMatrices(this.toClip, frame.matrixWorld).toArray(data, at);
-					const { y: row, z: worldScale } = frame.geometry.userData.quads;
+					const { y: row, z: worldScale, w: place } = frame.geometry.userData.quads;
 					data[at + 16] = row;
 					data[at + 17] = worldScale;
-					data[at + 18] = 1;
+					data[at + 19] = place;
 					const e = this.matrix.copy(frame.matrixWorld).invert().elements;
 					for (let r = 0; r < 3; r++) {
 						const to = at + 20 + r * 4;
@@ -773,10 +875,23 @@ export class VoxelRaster {
 						data[to + 2] = e[r + 8];
 						data[to + 3] = e[r] * eye.x + e[r + 4] * eye.y + e[r + 8] * eye.z + e[r + 12];
 					}
-				} else data[at + 18] = 0;
+					for (const { part, first, blocks: count } of placed) {
+						const { face, plane, sphere } = part;
+						// Пока мир собирается, кусочки летят мимо своих мест: берём всё.
+						if (this.everything.value === 0) {
+							if (face >= 0 && !facesEye(face, plane, data[at + 23 + (face >> 1) * 4])) continue;
+							this.sphere.copy(sphere).applyMatrix4(frame.matrixWorld);
+							if (!this.frustum.intersectsSphere(this.sphere)) continue;
+						}
+						for (let i = 0; i < count; i++) list[listed++] = first + i;
+					}
+				}
 				at += BODY_FLOATS;
 			}
 		if (at > 0) upload(attribute, at);
+		if (listed === 0) list[listed++] = this.vacant;
+		upload(blocks, listed);
+		for (const node of this.program.culls) node.count = listed * BLOCK;
 	}
 
 	dispose(): void {
@@ -786,6 +901,12 @@ export class VoxelRaster {
 		this.target.dispose();
 		this.depth.dispose();
 	}
+}
+
+/** Самый большой буфер, который отдаёт видеокарта, байт. */
+function storageLimit(renderer: WebGPURenderer): number {
+	const { device } = renderer.backend as { device?: { limits: Record<string, number> } };
+	return device?.limits.maxStorageBufferBindingSize ?? 2 ** 27;
 }
 
 /** Место с запасом: растёт вдвое. */

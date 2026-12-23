@@ -136,4 +136,63 @@ describe('meshChunk', () => {
 			expect(q.ao).toEqual([3, 3, 3, 3]);
 		}
 	});
+
+	test('случайный чанк: каждая видимая грань покрыта ровно один раз, со своим материалом и AO', () => {
+		let state = 7;
+		const next = (): number => {
+			state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+			return (state >>> 16) & 255;
+		};
+		const input = new Uint8Array(PAD_VOLUME);
+		for (let i = 0; i < PAD_VOLUME; i++) {
+			const n = next();
+			if (n < 110) input[i] = 1 + (n % 4);
+		}
+		const kindOf = (id: number): number => (id === 0 ? 0 : lut.kinds[id]);
+		const expected = new Map<string, string>();
+		for (let d = 0; d < 3; d++)
+			for (const dir of [1, -1])
+				for (let z = 0; z < CHUNK; z++)
+					for (let y = 0; y < CHUNK; y++)
+						for (let x = 0; x < CHUNK; x++) {
+							const id = input[padIndex(x, y, z)];
+							const q = [x, y, z];
+							q[d] += dir;
+							const front = input[padIndex(q[0], q[1], q[2])];
+							if (id === 0 || kindOf(front) === 1 || front === id) continue;
+							const wall = (du: number, dv: number): number => {
+								const t = [...q];
+								t[(d + 1) % 3] += du;
+								t[(d + 2) % 3] += dv;
+								return kindOf(input[padIndex(t[0], t[1], t[2])]) === 1 ? 1 : 0;
+							};
+							const corner = (du: number, dv: number): number => {
+								const [a, b] = [wall(du, 0), wall(0, dv)];
+								return a && b ? 0 : 3 - a - b - wall(du, dv);
+							};
+							const ao = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+							expected.set(`${d},${dir},${x},${y},${z}`, `${id}:${ao.join('')}`);
+						}
+		const mesh = meshChunk(input, lut, [0, 0, 0]);
+		const got = new Map<string, string>();
+		for (const { corners, normal, material, ao } of [mesh.opaque, mesh.water, mesh.glass].flatMap(
+			all,
+		)) {
+			const d = normal.findIndex((n) => n !== 0);
+			const low = [0, 1, 2].map((k) => Math.min(...corners.map((c) => c[k])));
+			const high = [0, 1, 2].map((k) => Math.max(...corners.map((c) => c[k])));
+			if (normal[d] > 0) low[d]--;
+			high[d] = low[d] + 1;
+			// Углы идут против часовой, если смотреть снаружи: у обратной грани порядок зеркальный.
+			const levels = normal[d] > 0 ? ao : [ao[0], ao[3], ao[2], ao[1]];
+			for (let z = low[2]; z < high[2]; z++)
+				for (let y = low[1]; y < high[1]; y++)
+					for (let x = low[0]; x < high[0]; x++) {
+						const key = `${d},${normal[d]},${x},${y},${z}`;
+						expect(got.has(key)).toBe(false);
+						got.set(key, `${material}:${levels.join('')}`);
+					}
+		}
+		expect(got).toEqual(expected);
+	});
 });

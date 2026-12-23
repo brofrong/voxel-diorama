@@ -48,6 +48,17 @@ describe('bake', () => {
 		expect(bakeWarnings(stats).join('\n')).toContain('за границами');
 	});
 
+	test('тяжёлый мир — предупреждение, а не запрет', async () => {
+		const { stats } = await bakeToVxb(valley((w) => w.box([0, 0, 0], [9, 9, 9], 'grass')));
+		expect(stats.quads).toBeGreaterThan(0);
+		expect(bakeWarnings(stats).join('\n')).not.toMatch(/весит|граней/);
+		const heavy = bakeWarnings({ ...stats, bytes: 10 * 1024 * 1024, quads: 20_000_000 });
+		expect(heavy.join('\n')).toContain(
+			'весит 10.0 МБ — на мобильном интернете (20 Мбит/с) это 4 с',
+		);
+		expect(heavy.join('\n')).toContain('20.0 млн граней');
+	});
+
 	test('ошибка в build оборачивается с названием диорамы', () => {
 		const d = valley(() => {
 			throw new Error('бум');
