@@ -34,6 +34,10 @@ export interface AreaEmitterOptions {
 	onlyAtNight?: boolean;
 	/** Высота слоя над землёй (mist). */
 	height?: number;
+	/** Осадки: высота, с которой они падают (низ тучи). По умолчанию — верх мира. */
+	top?: number;
+	/** Во сколько раз крупнее частицы и быстрее падение — для больших сцен, 0.25..12. */
+	scale?: number;
 }
 
 export interface ParticleDef {
@@ -284,6 +288,10 @@ function area(preset: AreaPreset, o: AreaEmitterOptions): ParticleDef {
 	}
 	if (o.height !== undefined && !(o.height > 0))
 		throw new Error(`${preset}: height должна быть > 0`);
+	if (o.top !== undefined && !(o.top > 0 && PARTICLE_TEMPLATES[preset].fall !== undefined))
+		throw new Error(`${preset}: top — высота > 0 и только у осадков (snow, rain, leaves)`);
+	if (o.scale !== undefined && !(o.scale >= 0.25 && o.scale <= 12))
+		throw new Error(`${preset}: scale — от 0.25 до 12`);
 	checkColor(preset, o.color);
 	return { kind: 'particles', preset, area: { ...o } };
 }

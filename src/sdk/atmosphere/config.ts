@@ -5,7 +5,7 @@ import { HEX_COLOR } from '../materials.ts';
 export type TimeInput =
 	{ fixed: TimeOfDay } | { start?: number | TimeOfDay; speed?: number; cycle?: number };
 
-export type SkyInput = SkyKind | { kind: SkyKind; color?: string };
+export type SkyInput = SkyKind | { kind: SkyKind; color?: string; moon?: number };
 
 export const TIME_ERROR =
 	'time: ожидается { start: 0..24 или "dawn" | "day" | "sunset" | "night", speed: 0 | 0.5 | 1 | 1.5 | 2, cycle: 30..3600 } или { fixed: "dawn" | "day" | "sunset" | "night" }';
@@ -53,6 +53,9 @@ export function isSkyInput(v: unknown): v is SkyInput {
 	if (!isRecord(v)) return false;
 	if (!(SKY_KINDS as readonly unknown[]).includes(v.kind)) return false;
 	const keys = Object.keys(v);
+	if (v.kind === 'stylized' && keys.every((k) => k === 'kind' || k === 'moon')) {
+		return v.moon === undefined || (typeof v.moon === 'number' && v.moon >= 1 && v.moon <= 12);
+	}
 	if (v.kind !== 'solid') return keys.length === 1;
 	if (!keys.every((k) => k === 'kind' || k === 'color')) return false;
 	return v.color === undefined || (typeof v.color === 'string' && HEX_COLOR.test(v.color));
@@ -61,5 +64,6 @@ export function isSkyInput(v: unknown): v is SkyInput {
 export function normalizeSky(v: SkyInput | undefined): SkyConfig {
 	if (v === undefined) return { kind: 'gradient' };
 	if (typeof v === 'string') return { kind: v };
+	if (v.moon !== undefined && v.moon > 1) return { kind: v.kind, moon: v.moon };
 	return v.color === undefined ? { kind: v.kind } : { kind: v.kind, color: v.color.toLowerCase() };
 }

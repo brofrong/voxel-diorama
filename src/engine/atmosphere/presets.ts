@@ -14,6 +14,23 @@ export interface LightingPreset {
 	exposure: number;
 }
 
+/**
+ * Сумерки между закатом и ночью: индиго в зените, пыльная роза у горизонта. Без этой опоры
+ * оранжевый закат смешивался с тёмно-синей ночью в кирпично-бурый.
+ */
+export const DUSK: LightingPreset = {
+	sunDirection: [-1, 0.1, 0.4],
+	sunColor: '#f6cfa6',
+	sunIntensity: 1.5,
+	hemiSky: '#9088cc',
+	hemiGround: '#46324c',
+	hemiIntensity: 0.85,
+	zenith: '#20245a',
+	horizon: '#cb7672',
+	fog: '#a87384',
+	exposure: 1.1,
+};
+
 export const LIGHTING: Record<TimeOfDay, LightingPreset> = {
 	dawn: {
 		sunDirection: [1, 0.3, -0.4],

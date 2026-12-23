@@ -47,6 +47,9 @@ describe('sky', () => {
 	test('строки и solid с цветом', () => {
 		expect(normalizeSky(undefined)).toEqual({ kind: 'gradient' });
 		expect(normalizeSky('stylized')).toEqual({ kind: 'stylized' });
+		expect(normalizeSky({ kind: 'stylized', moon: 6 })).toEqual({ kind: 'stylized', moon: 6 });
+		expect(isSkyInput({ kind: 'stylized', moon: 40 })).toBe(false);
+		expect(isSkyInput({ kind: 'gradient', moon: 6 })).toBe(false);
 		expect(normalizeSky({ kind: 'solid', color: '#AABBCC' })).toEqual({
 			kind: 'solid',
 			color: '#aabbcc',

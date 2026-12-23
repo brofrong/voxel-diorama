@@ -1,6 +1,6 @@
-import type { TimeConfig, TimeOfDay, Vec3 } from '../types.ts';
+import type { LookConfig, TimeConfig, TimeOfDay, Vec3 } from '../types.ts';
 import { hexToRgb8, rgb8ToHex } from '../voxel/palette.ts';
-import { LIGHTING, type LightingPreset } from './presets.ts';
+import { DUSK, LIGHTING, type LightingPreset } from './presets.ts';
 
 /** Синонимы часа для авторов диорам. */
 export const TIME_SYNONYMS: Readonly<Record<TimeOfDay, number>> = {
@@ -69,15 +69,16 @@ export function directionalLight(hour: number): { direction: Vec3; intensityFact
 
 export type Palette = Omit<LightingPreset, 'sunDirection'>;
 
-const KEYS: ReadonlyArray<readonly [number, TimeOfDay]> = [
-	[0, 'night'],
-	[4, 'night'],
-	[6.5, 'dawn'],
-	[9, 'day'],
-	[17, 'day'],
-	[18.5, 'sunset'],
-	[20.5, 'night'],
-	[24, 'night'],
+const KEYS: ReadonlyArray<readonly [number, LightingPreset]> = [
+	[0, LIGHTING.night],
+	[4, LIGHTING.night],
+	[6.5, LIGHTING.dawn],
+	[9, LIGHTING.day],
+	[17, LIGHTING.day],
+	[18.5, LIGHTING.sunset],
+	[19.6, DUSK],
+	[20.5, LIGHTING.night],
+	[24, LIGHTING.night],
 ];
 
 const COLOR_FIELDS = ['sunColor', 'hemiSky', 'hemiGround', 'zenith', 'horizon', 'fog'] as const;
@@ -98,15 +99,38 @@ export function paletteAt(hour: number): Palette {
 	const h = wrapHour(hour);
 	let i = 0;
 	while (i < KEYS.length - 2 && h >= KEYS[i + 1][0]) i++;
-	const [h0, n0] = KEYS[i];
-	const [h1, n1] = KEYS[i + 1];
+	const [h0, a] = KEYS[i];
+	const [h1, b] = KEYS[i + 1];
 	const k = (h - h0) / (h1 - h0);
-	const a = LIGHTING[n0];
-	const b = LIGHTING[n1];
 	const out = {} as Palette;
 	for (const f of COLOR_FIELDS) out[f] = mixHex(a[f], b[f], k);
 	for (const f of NUMBER_FIELDS) out[f] = a[f] + (b[f] - a[f]) * k;
 	return out;
+}
+
+/** Свет в данный час с учётом режиссёрских настроек диорамы (`atmosphere.look`). */
+export function lightingAt(
+	hour: number,
+	look: LookConfig = {},
+): { palette: Palette; direction: Vec3; intensityFactor: number } {
+	const palette = paletteAt(hour);
+	const { key, ambient } = look;
+	palette.hemiSky = ambient?.sky ?? palette.hemiSky;
+	palette.hemiGround = ambient?.ground ?? palette.hemiGround;
+	palette.hemiIntensity = ambient?.intensity ?? palette.hemiIntensity;
+	palette.zenith = look.zenith ?? palette.zenith;
+	palette.horizon = look.horizon ?? palette.horizon;
+	palette.exposure = look.exposure ?? palette.exposure;
+	if (!key) return { palette, ...directionalLight(hour) };
+	palette.sunColor = key.color ?? palette.sunColor;
+	palette.sunIntensity = key.intensity ?? palette.sunIntensity;
+	const [x, y, z] = key.from;
+	const length = Math.hypot(x, y, z);
+	return {
+		palette,
+		direction: [x / length, y / length, z / length],
+		intensityFactor: 1,
+	};
 }
 
 /** Часы суток: старт, скорость, длина суток; переживают смену скорости и ручную установку часа. */

@@ -20,3 +20,8 @@ export const chunkIndex = (x: number, y: number, z: number): number => x + CHUNK
 /** Координаты в рамке чанка (-1..32). */
 export const padIndex = (x: number, y: number, z: number): number =>
 	x + 1 + PAD * (y + 1 + PAD * (z + 1));
+
+/** Во сколько раз мелкие воксели (`w.detail`) меньше обычных. */
+export const DETAIL = 4;
+/** Мир с мелкими вокселями — не больше этого по каждой оси (сетка деталей до 1024). */
+export const DETAIL_MAX_SIZE = 256;

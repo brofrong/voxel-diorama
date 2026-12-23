@@ -14,31 +14,36 @@
 		"check:types": "svelte-kit sync && bun check --no-script --runExternalCode && svelte-check --tsconfig ./tsconfig.json --threshold error",
 		"lint": "bun lint --no-script",
 		"format": "bun fmt --no-script",
-		"test": "bun test",
-		"check": "bun run lint && bun fmt --no-script --check && bun run check:types && bun test",
+		"test": "bun test --parallel=4",
+		"check": "bun run lint && bun fmt --no-script --check && bun run check:types && bun run test",
 		"diorama:new": "bun run scripts/diorama-new.ts",
-		"diorama:check": "bun run scripts/diorama-check.ts"
+		"diorama:check": "bun run scripts/diorama-check.ts",
+		"diorama:shot": "bun run scripts/diorama-shot.ts",
+		"diorama:render": "bun run scripts/diorama-shot.ts --wallpaper",
+		"vox:import": "bun run scripts/vox-import.ts"
 	},
 	"devDependencies": {
-		"@sveltejs/adapter-static": "^4.0.1",
-		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/adapter-static": "^4.0.2",
+		"@sveltejs/kit": "^3.6.0",
 		"@sveltejs/ts-content-mapper": "^0.2.2",
-		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@types/bun": "^1.5.0",
-		"@types/three": "^0.187.0",
-		"svelte": "^5.62.0",
-		"svelte-check": "^4.8.1",
+		"@types/three": "^0.188.0",
+		"svelte": "^5.63.0",
+		"svelte-check": "^4.8.2",
 		"typescript": "^7.1.2",
-		"vite": "^8.4.4"
+		"vite": "^8.4.5"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.ts",
 		"#lib/*": "./src/lib/*",
 		"#sdk": "./src/sdk/index.ts",
-		"#engine": "./src/engine/index.ts"
+		"#engine": "./src/engine/index.ts",
+		"#tracer": "./src/tracer/index.ts"
 	},
 	"dependencies": {
-		"three": "^0.187.0",
+		"mediabunny": "^1.66.8",
+		"three": "^0.188.0",
 		"zod": "^4.6.7"
 	}
 }

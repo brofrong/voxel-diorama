@@ -39,6 +39,8 @@ export interface GroundField {
 	surface: Int16Array;
 	width: number;
 	depth: number;
+	/** Поверхность ниже заданной высоты — для осадков из тучи (`EmitterSpec.ceiling`). */
+	below?: (ceiling: number) => Int16Array;
 }
 
 interface LiveEmitter {
@@ -54,18 +56,26 @@ export class ParticleLayer {
 	readonly group = new Group();
 	private readonly live: LiveEmitter[] = [];
 	private readonly geometry = new BoxGeometry(1, 1, 1);
-	private readonly ground: DataTexture;
+	private readonly grounds = new Map<number, DataTexture>();
 
 	constructor(
 		specs: EmitterSpec[],
 		field: GroundField,
 		private readonly u: AtmosphereUniforms,
 	) {
-		// Частицы садятся на воду и лёд, а не проваливаются до дна.
-		const data = Float32Array.from(field.surface);
-		this.ground = new DataTexture(data, field.width, field.depth, RedFormat, FloatType);
-		this.ground.needsUpdate = true;
 		for (const spec of specs) this.live.push(this.createEmitter(spec, field));
+	}
+
+	/** Частицы садятся на воду и лёд, а не проваливаются до дна. */
+	private groundFor(ceiling: number, field: GroundField): DataTexture {
+		const known = this.grounds.get(ceiling);
+		if (known) return known;
+		const surface = Number.isFinite(ceiling) && field.below ? field.below(ceiling) : field.surface;
+		const data = Float32Array.from(surface);
+		const texture = new DataTexture(data, field.width, field.depth, RedFormat, FloatType);
+		texture.needsUpdate = true;
+		this.grounds.set(ceiling, texture);
+		return texture;
 	}
 
 	private createEmitter(e: EmitterSpec, field: GroundField): LiveEmitter {
@@ -108,7 +118,7 @@ export class ParticleLayer {
 				),
 			);
 		const groundY = textureLoad(
-			this.ground,
+			this.groundFor(e.ceiling ?? Infinity, field),
 			ivec2(
 				int(clamp(floor(path.x), 0, field.width - 1)),
 				int(clamp(floor(path.z), 0, field.depth - 1)),
@@ -159,7 +169,8 @@ export class ParticleLayer {
 		this.group.visible = on;
 	}
 
-	update(positionOf: (index: number) => Vec3 | null, night: number): void {
+	/** strength — общий множитель видимости слоя (сезонный снег). */
+	update(positionOf: (index: number) => Vec3 | null, night: number, strength = 1): void {
 		for (const item of this.live) {
 			const { spec } = item;
 			let visible = spec.nightOnly ? night : 1;
@@ -173,7 +184,7 @@ export class ParticleLayer {
 					);
 				else visible = 0;
 			}
-			item.visibility.value = visible;
+			item.visibility.value = visible * strength;
 		}
 	}
 
@@ -184,6 +195,6 @@ export class ParticleLayer {
 			item.mesh.dispose();
 		}
 		this.geometry.dispose();
-		this.ground.dispose();
+		for (const texture of this.grounds.values()) texture.dispose();
 	}
 }

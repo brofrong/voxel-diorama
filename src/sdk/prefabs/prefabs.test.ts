@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
+import { TraceGrid } from '../../tracer/grid.ts';
 import type { Model } from '../builder/model.ts';
 import { modelIndex } from '../builder/model.ts';
+import { findFloating } from '../lint.ts';
 import { createRng } from '../rng.ts';
 import {
 	archBridge,
+	building,
 	bush,
 	house,
 	maple,
@@ -14,11 +17,23 @@ import {
 	sakura,
 	stoneLantern,
 	torii,
+	tower,
 	tree,
 	willow,
 } from './index.ts';
 
-const factories = { tree, pine, house, rock, sakura, willow, maple, bush } as const;
+const factories = {
+	tree,
+	pine,
+	house,
+	rock,
+	sakura,
+	willow,
+	maple,
+	bush,
+	building,
+	tower,
+} as const;
 
 const hasGroundContact = (m: Model): boolean => {
 	for (let x = 0; x < m.size[0]; x++)
@@ -130,5 +145,38 @@ describe('архитектура', () => {
 		const m = archBridge({ length: 15, rise: 4 });
 		expect(m.anchors.top[1] - m.anchors.start[1]).toBe(4);
 		expect(m.anchors.end[0]).toBe(14.5);
+	});
+});
+
+describe('building и tower', () => {
+	const roofs = ['gable', 'hip', 'mansard', 'flat'] as const;
+
+	test.each(roofs)('крыша %s: дом цельный, ничего не висит', (roof) => {
+		for (let seed = 1; seed <= 8; seed++) {
+			const m = building({ rng: createRng(seed), roof });
+			expect(findFloating(new TraceGrid(...m.size, m.data), null).pieces).toBe(0);
+			// Верхняя кромка не обрезана: над трубой ничего, сбоку крыша внутри сетки.
+			const top = m.size[1] - 1;
+			const row = m.data.filter((v, i) => v !== 0 && Math.floor(i / m.size[0]) % m.size[1] === top);
+			expect(row.length).toBeLessThanOrEqual(2);
+		}
+	});
+
+	test('lit: 0 — ни одного горящего окна', () => {
+		const m = building({ lit: 0, shop: false });
+		const lit = m.materials.findIndex((x) => x.name === 'lit') + 1;
+		expect(m.data.includes(lit)).toBe(false);
+	});
+
+	test('неверные размеры — ошибка', () => {
+		expect(() => building({ width: 2 })).toThrow('width');
+		expect(() => tower({ radius: 1 })).toThrow('radius');
+	});
+
+	test.each(['cone', 'battlements'] as const)('башня %s цельная', (top) => {
+		for (let seed = 1; seed <= 8; seed++) {
+			const m = tower({ rng: createRng(seed), top });
+			expect(findFloating(new TraceGrid(...m.size, m.data), null).pieces).toBe(0);
+		}
 	});
 });

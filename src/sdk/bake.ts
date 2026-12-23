@@ -1,6 +1,8 @@
 import type { Material, Vec3 } from '../engine/types.ts';
 import { encodeVxb } from '../engine/voxel/vxb.ts';
 import type { VoxelWorld } from '../engine/voxel/world.ts';
+import { gridFromWorld } from '../tracer/grid.ts';
+import { bakeLight } from '../tracer/light-bake.ts';
 import { WorldBuilder } from './builder/world-builder.ts';
 import type { Diorama } from './schema.ts';
 
@@ -16,13 +18,18 @@ export interface BakeStats {
 	unusedPalette: string[];
 	outOfBounds: number;
 	anchors: number;
+	/** Мелких вокселей (`w.detail`). */
+	detailVoxels: number;
 }
 
 export interface BakeResult {
 	world: VoxelWorld;
 	materials: Material[];
+	/** Имена материалов, индексы как в `materials`. */
+	names: string[];
 	stats: BakeStats;
 	anchors: Record<string, Vec3>;
+	detail: VoxelWorld | null;
 }
 
 export function bakeDiorama(d: Diorama): BakeResult {
@@ -34,18 +41,24 @@ export function bakeDiorama(d: Diorama): BakeResult {
 		throw new Error(`ошибка в build() диорамы «${d.meta.title}»: ${message}`, { cause: error });
 	}
 	w.world.pruneEmpty();
+	const detail = w.detailWorld;
+	detail?.pruneEmpty();
 	const used = w.world.usedMaterials();
+	for (const id of detail?.usedMaterials() ?? []) used.add(id);
 	return {
 		world: w.world,
 		materials: [...w.materialList],
+		names: [...w.materialNames],
 		anchors: w.anchors,
+		detail,
 		stats: {
 			voxels: w.world.countVoxels(),
 			chunks: w.world.chunks.size,
 			materials: used.size,
 			// Палитра диорамы регистрируется первой: её материал i имеет индекс i + 1.
 			unusedPalette: Object.keys(d.palette).filter((_, i) => !used.has(i + 1)),
-			outOfBounds: w.outOfBounds,
+			outOfBounds: w.outOfBounds + w.detailOutOfBounds,
+			detailVoxels: detail?.countVoxels() ?? 0,
 			anchors: Object.keys(w.anchors).length,
 		},
 	};
@@ -55,7 +68,8 @@ export async function bakeToVxb(
 	d: Diorama,
 ): Promise<{ bytes: Uint8Array; stats: BakeStats & { bytes: number }; result: BakeResult }> {
 	const result = bakeDiorama(d);
-	const bytes = await encodeVxb(result);
+	const light = bakeLight(gridFromWorld(result.world), result.materials, result.detail);
+	const bytes = await encodeVxb({ ...result, light });
 	return { bytes, stats: { ...result.stats, bytes: bytes.length }, result };
 }
 

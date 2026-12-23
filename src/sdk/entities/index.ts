@@ -1,4 +1,5 @@
 export {
+	blink,
 	bob,
 	custom,
 	type Keyframe,

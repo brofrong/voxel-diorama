@@ -19,7 +19,7 @@ describe('MesherPool', () => {
 	test('мешит чанк в воркере', async () => {
 		pool = new MesherPool(lut, 2);
 		const mesh = await pool.mesh(singleVoxel(), [0, 0, 0]);
-		expect(mesh.opaque?.indices.length).toBe(36);
+		expect(mesh.opaque?.length).toBe(12);
 	});
 
 	test('выполняет много задач параллельно', async () => {
@@ -28,7 +28,7 @@ describe('MesherPool', () => {
 		const meshes = await Promise.all(
 			Array.from({ length: 10 }, (_, i) => mesher.mesh(singleVoxel(), [i * 32, 0, 0])),
 		);
-		expect(meshes.every((m) => m.opaque?.indices.length === 36)).toBe(true);
+		expect(meshes.every((m) => m.opaque?.length === 12)).toBe(true);
 	});
 
 	test('dispose отклоняет ожидающие задачи', async () => {
@@ -55,6 +55,6 @@ describe('MesherPool', () => {
 		const firstMesh = pool.mesh(singleVoxel(), [0, 0, 0]);
 		await expect(firstMesh).rejects.toThrow('упал');
 		const secondMesh = await pool.mesh(singleVoxel(), [0, 0, 0]);
-		expect(secondMesh.opaque?.indices.length).toBe(36);
+		expect(secondMesh.opaque?.length).toBe(12);
 	});
 });

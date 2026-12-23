@@ -1,4 +1,4 @@
-import type { QualityLevel, QualitySetting, SkyKind } from '#engine';
+import type { QualityLevel, QualitySetting, Season, SkyKind } from '#engine';
 
 export interface ViewerSettings {
 	quality: QualitySetting;
@@ -120,6 +120,13 @@ export const SKY_OPTIONS: ReadonlyArray<{ value: SkyKind; label: string; swatch:
 		label: 'Stylized',
 		swatch: 'radial-gradient(circle at 30% 30%, #ffffff 6%, #1b2747 10%, #05070f)',
 	},
+];
+
+export const SEASON_OPTIONS: ReadonlyArray<{ value: Season; label: string }> = [
+	{ value: 'default', label: 'Original' },
+	{ value: 'spring', label: 'Spring' },
+	{ value: 'autumn', label: 'Autumn' },
+	{ value: 'winter', label: 'Winter' },
 ];
 
 export const QUALITY_OPTIONS: ReadonlyArray<{ value: QualitySetting; label: string }> = [

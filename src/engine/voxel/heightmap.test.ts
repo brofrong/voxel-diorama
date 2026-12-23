@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { Material } from '../types.ts';
-import { buildHeightmap } from './heightmap.ts';
+import { buildHeightmap, surfaceBelow } from './heightmap.ts';
 import { VoxelWorld } from './world.ts';
 
 const materials: Material[] = [
@@ -61,4 +61,15 @@ test('поверхность для частиц учитывает воду и 
 	const hm = buildHeightmap(world, glassy);
 	expect(Array.from(hm.columns)).toEqual([3, 3, 2]);
 	expect(Array.from(hm.surface)).toEqual([3, 6, 3]);
+});
+
+test('поверхность ниже потолка: туча над миром не мешает дождю', () => {
+	const world = new VoxelWorld([2, 80, 2]);
+	world.set(0, 3, 0, 1);
+	world.set(0, 40, 0, 1);
+	world.set(0, 70, 0, 1);
+	expect(surfaceBelow(world, 80)[0]).toBe(71);
+	expect(surfaceBelow(world, 70)[0]).toBe(41);
+	expect(surfaceBelow(world, 40)[0]).toBe(4);
+	expect(surfaceBelow(world, 40)[1]).toBe(0);
 });

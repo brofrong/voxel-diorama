@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { Plugin } from 'vite';
 
@@ -25,7 +25,16 @@ export function hasThumbHeader(value: string | string[] | undefined): boolean {
 	return value === '1' || (Array.isArray(value) && value.includes('1'));
 }
 
-/** Dev: принимает скриншот диорамы и кладёт его в static/thumbs/<slug>.webp. */
+/** Имя рабочего снимка из `?shot=<имя>`: только безопасные символы, без путей. */
+export function parseShotName(url: string): string | null {
+	const name = new URL(url, 'http://localhost').searchParams.get('shot');
+	return name && /^[a-z0-9][a-z0-9-]{0,63}$/.test(name) ? name : null;
+}
+
+/**
+ * Dev: принимает скриншот диорамы и кладёт его в static/thumbs/<slug>.webp.
+ * С `?shot=<имя>` это рабочий снимок для ревью: .shots/<slug>-<имя>.webp (не в git).
+ */
 export function thumbnailDev(): Plugin {
 	return {
 		name: 'thumbnail-dev',
@@ -43,6 +52,10 @@ export function thumbnailDev(): Plugin {
 				}
 				const slug = parseThumbPath(req.url ?? '');
 				if (!slug) return reply(400, { ok: false, error: 'некорректный slug' });
+				// Опечатка в имени рабочего снимка не должна затирать карточку.
+				const shot = parseShotName(req.url ?? '');
+				if (!shot && (req.url ?? '').includes('shot='))
+					return reply(400, { ok: false, error: 'имя снимка: латиница, цифры и дефис, строчные' });
 				const root = server.config.root;
 				if (!existsSync(join(root, 'src/dioramas', slug, 'index.ts'))) {
 					return reply(404, { ok: false, error: `диорама "${slug}" не найдена` });
@@ -58,10 +71,10 @@ export function thumbnailDev(): Plugin {
 				}
 				const bytes = new Uint8Array(Buffer.concat(chunks));
 				if (!isWebp(bytes)) return reply(415, { ok: false, error: 'ожидается image/webp' });
-				const dir = join(root, 'static/thumbs');
-				await mkdir(dir, { recursive: true });
-				await writeFile(join(dir, `${slug}.webp`), bytes);
-				reply(200, { ok: true, path: `static/thumbs/${slug}.webp`, bytes: bytes.length });
+				const path = shot ? `.shots/${slug}-${shot}.webp` : `static/thumbs/${slug}.webp`;
+				await mkdir(dirname(join(root, path)), { recursive: true });
+				await writeFile(join(root, path), bytes);
+				reply(200, { ok: true, path, bytes: bytes.length });
 			});
 		},
 	};

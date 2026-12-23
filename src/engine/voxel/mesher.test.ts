@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { CHUNK, PAD_VOLUME, padIndex } from './constants.ts';
-import { meshChunk, type MeshData } from './mesher.ts';
+import { meshChunk, type Quad, quadCount as quads, type QuadData, unpackQuad } from './mesher.ts';
 import { buildPaletteLUT } from './palette.ts';
 
 const lut = buildPaletteLUT([
@@ -9,7 +9,6 @@ const lut = buildPaletteLUT([
 	{ color: '#00ff00', emissive: 0, kind: 'solid', vary: 0 }, // 2
 	{ color: '#0000ff', emissive: 0, kind: 'water', vary: 0 }, // 3
 	{ color: '#ffffff', emissive: 2, kind: 'solid', vary: 0 }, // 4
-	{ color: '#ffffff', emissive: 0, kind: 'solid', vary: 0.2 }, // 5
 ]);
 
 function padded(voxels: Array<[number, number, number, number]>): Uint8Array {
@@ -18,13 +17,14 @@ function padded(voxels: Array<[number, number, number, number]>): Uint8Array {
 	return out;
 }
 
-const quads = (m: MeshData | null): number => (m ? m.indices.length / 6 : 0);
+const all = (m: QuadData | null): Quad[] =>
+	Array.from({ length: quads(m) }, (_, i) => unpackQuad(m as QuadData, i));
 
 describe('meshChunk', () => {
-	test('один воксель — 6 квадов, 24 вершины', () => {
+	test('один воксель — 6 квадов по 8 байт', () => {
 		const mesh = meshChunk(padded([[0, 0, 0, 1]]), lut, [0, 0, 0]);
 		expect(quads(mesh.opaque)).toBe(6);
-		expect(mesh.opaque?.positions.length).toBe(24 * 3);
+		expect(mesh.opaque?.byteLength).toBe(48);
 		expect(mesh.water).toBeNull();
 		expect(mesh.glass).toBeNull();
 	});
@@ -60,7 +60,7 @@ describe('meshChunk', () => {
 			for (let y = 0; y < CHUNK; y++) for (let z = 0; z < CHUNK; z++) voxels.push([x, y, z, 1]);
 		const mesh = meshChunk(padded(voxels), lut, [0, 0, 0]);
 		expect(quads(mesh.opaque)).toBe(6);
-		expect(Math.max(...(mesh.opaque?.positions ?? []))).toBe(CHUNK);
+		expect(Math.max(...all(mesh.opaque).flatMap((q) => q.corners.flat()))).toBe(CHUNK);
 	});
 
 	test('сосед из рамки скрывает грань', () => {
@@ -77,34 +77,30 @@ describe('meshChunk', () => {
 
 	test('origin сдвигает позиции в мировые координаты', () => {
 		const mesh = meshChunk(padded([[0, 0, 0, 1]]), lut, [32, 0, 64]);
-		const p = mesh.opaque?.positions ?? new Float32Array();
-		const xs: number[] = [];
-		const zs: number[] = [];
-		for (let i = 0; i < p.length; i += 3) {
-			xs.push(p[i]);
-			zs.push(p[i + 2]);
-		}
+		const corners = all(mesh.opaque).flatMap((q) => q.corners);
+		const xs = corners.map((c) => c[0]);
+		const zs = corners.map((c) => c[2]);
 		expect(Math.min(...xs)).toBe(32);
 		expect(Math.min(...zs)).toBe(64);
 	});
 
 	test('треугольники смотрят наружу (обход против часовой)', () => {
-		const m = meshChunk(padded([[0, 0, 0, 1]]), lut, [0, 0, 0]).opaque;
-		if (!m) throw new Error('нет меша');
-		const v = (i: number) => [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]];
-		for (let t = 0; t < m.indices.length; t += 3) {
-			const [a, b, c] = [v(m.indices[t]), v(m.indices[t + 1]), v(m.indices[t + 2])];
-			const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-			const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-			const n = [
-				e1[1] * e2[2] - e1[2] * e2[1],
-				e1[2] * e2[0] - e1[0] * e2[2],
-				e1[0] * e2[1] - e1[1] * e2[0],
-			];
-			const i0 = m.indices[t];
-			const dot =
-				n[0] * m.normals[i0 * 3] + n[1] * m.normals[i0 * 3 + 1] + n[2] * m.normals[i0 * 3 + 2];
-			expect(dot).toBeGreaterThan(0);
+		const list = all(meshChunk(padded([[0, 0, 0, 1]]), lut, [0, 0, 0]).opaque);
+		expect(list).toHaveLength(6);
+		for (const { corners, normal } of list) {
+			for (const [a, b, c] of [
+				[corners[0], corners[1], corners[2]],
+				[corners[0], corners[2], corners[3]],
+			]) {
+				const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+				const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+				const n = [
+					e1[1] * e2[2] - e1[2] * e2[1],
+					e1[2] * e2[0] - e1[0] * e2[2],
+					e1[0] * e2[1] - e1[1] * e2[0],
+				];
+				expect(n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2]).toBeGreaterThan(0);
+			}
 		}
 	});
 
@@ -124,37 +120,20 @@ describe('meshChunk', () => {
 	test('AO: верх куба на плите освещён полностью, плита у куба затенена', () => {
 		const voxels: Array<[number, number, number, number]> = [[1, 1, 1, 1]];
 		for (let x = 0; x < 3; x++) for (let z = 0; z < 3; z++) voxels.push([x, 0, z, 1]);
-		const m = meshChunk(padded(voxels), lut, [0, 0, 0]).opaque;
-		if (!m) throw new Error('нет меша');
-		const topOfCube: number[] = [];
-		const topOfSlab: number[] = [];
-		for (let i = 0; i < m.ao.length; i++) {
-			if (m.normals[i * 3 + 1] !== 1) continue;
-			const y = m.positions[i * 3 + 1];
-			if (y === 2) topOfCube.push(m.ao[i]);
-			if (y === 1) topOfSlab.push(m.ao[i]);
+		const tops = all(meshChunk(padded(voxels), lut, [0, 0, 0]).opaque).filter(
+			(q) => q.normal[1] === 1,
+		);
+		const at = (y: number) => tops.filter((q) => q.corners[0][1] === y).flatMap((q) => q.ao);
+		expect(at(2)).toEqual([3, 3, 3, 3]);
+		expect(at(1).some((level) => level < 3)).toBe(true);
+	});
+
+	test('материал — в каждом прямоугольнике; крайние координаты и размеры не портят соседние поля', () => {
+		const far = meshChunk(padded([[31, 31, 31, 4]]), lut, [992, 992, 992]).opaque;
+		for (const q of all(far)) {
+			expect(q.material).toBe(4);
+			for (const c of q.corners.flat()) expect(c === 1023 || c === 1024).toBe(true);
+			expect(q.ao).toEqual([3, 3, 3, 3]);
 		}
-		expect(topOfCube.length).toBeGreaterThan(0);
-		expect(topOfCube.every((a) => a === 1)).toBe(true);
-		expect(topOfSlab.some((a) => a < 1)).toBe(true);
-	});
-
-	test('emissive переносится в атрибут', () => {
-		const m = meshChunk(padded([[0, 0, 0, 4]]), lut, [0, 0, 0]).opaque;
-		expect(m?.emissive.every((e) => e === 2)).toBe(true);
-	});
-
-	test('vary переносится в атрибут и не мешает слиянию', () => {
-		const row = meshChunk(
-			padded([
-				[0, 0, 0, 5],
-				[1, 0, 0, 5],
-			]),
-			lut,
-			[0, 0, 0],
-		).opaque;
-		expect(quads(row)).toBe(6);
-		expect(row?.vary.length).toBe(24);
-		expect(row?.vary.every((v) => Math.abs(v - 0.2) < 1e-6)).toBe(true);
 	});
 });

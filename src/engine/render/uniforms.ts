@@ -20,6 +20,19 @@ export interface AtmosphereUniforms {
 	horizon: ColorUniform;
 	/** 1 — волны на воде, 0 — плоская вода (качество low). */
 	waves: FloatUniform;
+	/** Рассеянный свет неба и земли (цвет × яркость) — как у HemisphereLight сцены. */
+	hemiSky: ColorUniform;
+	hemiGround: ColorUniform;
+	/** Свет, который поверхности отражают друг на друга: небо + доля солнца. */
+	bounceLight: ColorUniform;
+	/** Сезоны: 0..1. */
+	spring: FloatUniform;
+	autumn: FloatUniform;
+	winter: FloatUniform;
+	/** Сборка мира из кусочков: 0 — пусто, 1 — собран. */
+	assembly: FloatUniform;
+	/** Высота мира — для порядка сборки. */
+	worldHeight: FloatUniform;
 }
 
 export function createAtmosphereUniforms(): AtmosphereUniforms {
@@ -29,5 +42,13 @@ export function createAtmosphereUniforms(): AtmosphereUniforms {
 		emissiveScale: floatUniform(1),
 		horizon: colorUniform(new Color('#bcd8f5')),
 		waves: floatUniform(1),
+		hemiSky: colorUniform(new Color('#ffffff')),
+		hemiGround: colorUniform(new Color('#808080')),
+		bounceLight: colorUniform(new Color('#ffffff')),
+		spring: floatUniform(0),
+		autumn: floatUniform(0),
+		winter: floatUniform(0),
+		assembly: floatUniform(1),
+		worldHeight: floatUniform(64),
 	};
 }

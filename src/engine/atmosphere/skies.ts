@@ -1,16 +1,35 @@
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
-import { length, mix, normalize, positionLocal, smoothstep, uniform, uv } from 'three/tsl';
+import {
+	dot,
+	float,
+	length,
+	max,
+	mix,
+	normalize,
+	positionLocal,
+	saturate,
+	select,
+	smoothstep,
+	step,
+	texture,
+	uniform,
+	uv,
+	vec2,
+} from 'three/tsl';
 import {
 	BackSide,
 	BoxGeometry,
 	Color,
+	DataTexture,
 	Group,
 	InstancedMesh,
 	Matrix4,
 	Mesh,
 	MeshBasicNodeMaterial,
+	NearestFilter,
 	PlaneGeometry,
 	Quaternion,
+	RedFormat,
 	type Scene,
 	SphereGeometry,
 	Vector3,
@@ -20,6 +39,7 @@ import type { ColorUniform, FloatUniform } from '../render/uniforms.ts';
 import type { SkyConfig, Vec3 } from '../types.ts';
 import { mixHex, type Palette } from './daycycle.ts';
 import { cloudLayout, starLayout } from './layout.ts';
+import { MOON_CELLS, MOON_CLEAR, MOON_HALO, MOON_TINT, moonMap } from './moon.ts';
 
 export interface SkyState {
 	palette: Palette;
@@ -64,12 +84,16 @@ function gradientDome(root: Group, radius: number): Part {
 	};
 }
 
-function stars(root: Group, radius: number, seed: number): Part {
+function stars(root: Group, radius: number, seed: number, moon = 0): Part {
 	const layout = starLayout(seed);
 	const visibility = uniform(0);
 	const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
 	material.colorNode = uniform(new Color('#ffffff'));
-	material.opacityNode = visibility;
+	// Рядом с большой луной звёзд не видно.
+	const moonAt = uniform(new Vector3(0, -1, 0));
+	const clear = Math.cos((0.04 * moon * MOON_CLEAR) / 2 / 0.85);
+	material.opacityNode =
+		moon > 0 ? visibility.mul(step(dot(normalize(positionLocal), moonAt), clear)) : visibility;
 	const geometry = new BoxGeometry(1, 1, 1);
 	const mesh = new InstancedMesh(geometry, material, layout.length);
 	const m = new Matrix4();
@@ -88,8 +112,9 @@ function stars(root: Group, radius: number, seed: number): Part {
 	mesh.renderOrder = -1;
 	root.add(mesh);
 	return {
-		update({ night }) {
+		update({ night, moonDirection }) {
 			visibility.value = night;
+			moonAt.value.set(...moonDirection);
 			mesh.visible = night > 0.01;
 		},
 		dispose() {
@@ -126,6 +151,44 @@ function disc(root: Group, radius: number, size: number, color: string): Disc {
 		dispose() {
 			geometry.dispose();
 			material.dispose();
+		},
+	};
+}
+
+/** Большая луна: диск из «вокселей» с кратерами и мягкий ореол вокруг. */
+function bigMoon(root: Group, radius: number, size: number, seed: number): Disc {
+	const tint = uniform(new Color(MOON_TINT));
+	const visibility = uniform(1);
+	const map = new DataTexture(moonMap(seed), MOON_CELLS, MOON_CELLS, RedFormat);
+	map.minFilter = NearestFilter;
+	map.magFilter = NearestFilter;
+	// Строки по 40 байт: выравнивание по умолчанию (4) подходит.
+	map.needsUpdate = true;
+	const p = uv().sub(0.5).mul(MOON_HALO);
+	const inside = step(max(p.x.abs(), p.y.abs()), float(0.5));
+	const face = texture(map, saturate(vec2(p.x, p.y).add(0.5))).r;
+	const solid = inside.mul(step(0.001, face));
+	const r = length(p).mul(2);
+	const fade = saturate(r.sub(0.9).div(MOON_HALO - 0.9)).oneMinus();
+	const halo = fade.mul(fade).mul(fade).mul(0.3);
+	const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+	material.colorNode = tint.mul(select(solid.greaterThan(0.5), face.mul(face), float(1)));
+	material.opacityNode = max(solid, halo).mul(visibility);
+	const geometry = new PlaneGeometry(1, 1);
+	const mesh = new Mesh(geometry, material);
+	mesh.scale.setScalar(radius * size * MOON_HALO);
+	mesh.frustumCulled = false;
+	mesh.renderOrder = -1;
+	root.add(mesh);
+	return {
+		mesh,
+		tint,
+		visibility,
+		update() {},
+		dispose() {
+			geometry.dispose();
+			material.dispose();
+			map.dispose();
 		},
 	};
 }
@@ -230,9 +293,14 @@ export function createSkyView(
 	}
 
 	if (config.kind === 'stylized') {
-		parts.push(gradientDome(root, radius), stars(root, radius, seed), clouds(root, radius, seed));
+		parts.push(gradientDome(root, radius), stars(root, radius, seed, config.moon));
+		// Плоские облака закрывали бы большую луну — с ней облака даёт только задник.
+		if (config.moon === undefined) parts.push(clouds(root, radius, seed));
 		const sun = disc(root, radius, 0.06, '#fff2c0');
-		const moon = disc(root, radius, 0.04, '#e8ecff');
+		const moon =
+			config.moon === undefined
+				? disc(root, radius, 0.04, '#e8ecff')
+				: bigMoon(root, radius, 0.04 * config.moon, seed);
 		const place = (mesh: Mesh, d: Vec3): void => {
 			mesh.position.set(d[0] * radius * 0.85, d[1] * radius * 0.85, d[2] * radius * 0.85);
 		};

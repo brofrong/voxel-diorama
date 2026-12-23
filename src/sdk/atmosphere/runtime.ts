@@ -107,13 +107,14 @@ function emitter(
 		o.count ??
 		t.count ??
 		Math.max(1, Math.round(cells * (t.density ?? 0) * (o.intensity ?? t.intensity ?? 1)));
-	const top = src.size[1];
+	const k = o.scale ?? 1;
+	const top = o.top ?? src.size[1];
 	let lifetime = t.lifetime;
 	let y = 0;
 	let ey = 0;
 	if (t.fall) {
 		// Жизнь — по самым медленным частицам: заканчивает падение земля, а не кривая жизни.
-		lifetime = top / Math.max(0.1, t.fall - t.jitter[1]);
+		lifetime = top / Math.max(0.1, (t.fall - t.jitter[1]) * k);
 		y = top;
 	} else if (t.band) {
 		const hi = o.height ?? t.band[1];
@@ -127,8 +128,11 @@ function emitter(
 		lifetime,
 		origin: [(x0 + x1) / 2, y, (z0 + z1) / 2],
 		extent: [(x1 - x0) / 2, ey, (z1 - z0) / 2],
-		size: [t.size[0], t.size[1]],
+		velocity: [t.velocity[0] * k, t.velocity[1] * k, t.velocity[2] * k],
+		jitter: [t.jitter[0] * k, t.jitter[1] * k, t.jitter[2] * k],
+		size: [t.size[0] * k, t.size[1] * k],
 		color: c ? [c, c] : color,
+		ceiling: o.top,
 		nightOnly: o.onlyAtNight ?? t.nightOnly,
 		attach: null,
 		offset: [0, 0, 0],

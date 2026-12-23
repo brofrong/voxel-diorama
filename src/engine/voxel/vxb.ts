@@ -1,9 +1,10 @@
 import type { Material, Vec3 } from '../types.ts';
-import { CHUNK, CHUNK_VOLUME, MAX_MATERIALS } from './constants.ts';
+import { CHUNK, CHUNK_VOLUME, DETAIL, MAX_MATERIALS } from './constants.ts';
+import { type LightVolume, packedLightSize, packLight, unpackLight } from './light-volume.ts';
 import { hexToRgb8, KIND_CODE, KIND_NAME, rgb8ToHex } from './palette.ts';
 import { VoxelWorld } from './world.ts';
 
-export const VXB_VERSION = 3;
+export const VXB_VERSION = 4;
 const MAGIC = [0x56, 0x58, 0x42]; // "VXB"
 
 export class VxbError extends Error {
@@ -19,6 +20,10 @@ export interface VxbData {
 	materials: Material[];
 	/** Именованные точки мира (якоря). */
 	anchors?: Record<string, Vec3>;
+	/** Мелкие воксели (`w.detail`): тот же мир на сетке в DETAIL раз чаще; палитра общая. */
+	detail?: VoxelWorld | null;
+	/** Запечённый свет. */
+	light?: LightVolume | null;
 }
 
 class ByteWriter {
@@ -121,25 +126,7 @@ async function transform(
 	return new Uint8Array(await response.arrayBuffer());
 }
 
-export async function encodeVxb({ world, materials, anchors }: VxbData): Promise<Uint8Array> {
-	if (materials.length > MAX_MATERIALS) {
-		throw new VxbError(`слишком много материалов: ${materials.length} (максимум ${MAX_MATERIALS})`);
-	}
-	const w = new ByteWriter();
-	w.u16(world.size[0]);
-	w.u16(world.size[1]);
-	w.u16(world.size[2]);
-	w.u8(materials.length);
-	for (const m of materials) {
-		const [r, g, b] = hexToRgb8(m.color);
-		w.u8(r);
-		w.u8(g);
-		w.u8(b);
-		w.u8(KIND_CODE[m.kind]);
-		w.f32(m.emissive);
-		w.f32(m.vary);
-	}
-
+function writeChunks(w: ByteWriter, world: VoxelWorld): void {
 	const chunks = [...world.chunks.values()]
 		.filter(({ data }) => data.some((v) => v !== 0))
 		.sort((a, b) => a.coord[2] - b.coord[2] || a.coord[1] - b.coord[1] || a.coord[0] - b.coord[0]);
@@ -167,6 +154,34 @@ export async function encodeVxb({ world, materials, anchors }: VxbData): Promise
 			w.u8(runs[i + 1]);
 		}
 	}
+}
+
+export async function encodeVxb({
+	world,
+	materials,
+	anchors,
+	detail,
+	light,
+}: VxbData): Promise<Uint8Array> {
+	if (materials.length > MAX_MATERIALS) {
+		throw new VxbError(`слишком много материалов: ${materials.length} (максимум ${MAX_MATERIALS})`);
+	}
+	const w = new ByteWriter();
+	w.u16(world.size[0]);
+	w.u16(world.size[1]);
+	w.u16(world.size[2]);
+	w.u8(materials.length);
+	for (const m of materials) {
+		const [r, g, b] = hexToRgb8(m.color);
+		w.u8(r);
+		w.u8(g);
+		w.u8(b);
+		w.u8(KIND_CODE[m.kind]);
+		w.f32(m.emissive);
+		w.f32(m.vary);
+	}
+
+	writeChunks(w, world);
 
 	const anchorEntries = Object.entries(anchors ?? {}).sort(([a], [b]) =>
 		a < b ? -1 : a > b ? 1 : 0,
@@ -184,12 +199,52 @@ export async function encodeVxb({ world, materials, anchors }: VxbData): Promise
 		w.f32(p[2]);
 	}
 
+	w.u8(detail && detail.chunks.size > 0 ? 1 : 0);
+	if (detail && detail.chunks.size > 0) writeChunks(w, detail);
+	w.u8(light ? 1 : 0);
+	if (light) {
+		w.u8(light.cell);
+		for (const n of light.dims) w.u16(n);
+		w.f32(light.glowScale);
+		w.raw(packLight(light));
+	}
+
 	const payload = await transform(w.bytes(), new CompressionStream('deflate-raw'));
 	const out = new Uint8Array(4 + payload.length);
 	out.set(MAGIC);
 	out[3] = VXB_VERSION;
 	out.set(payload, 4);
 	return out;
+}
+
+function readChunks(r: ByteReader, size: Vec3, materialCount: number): VoxelWorld {
+	const world = new VoxelWorld(size);
+	const maxChunk: Vec3 = [
+		Math.ceil(size[0] / CHUNK),
+		Math.ceil(size[1] / CHUNK),
+		Math.ceil(size[2] / CHUNK),
+	];
+	const chunkCount = r.u32();
+	for (let c = 0; c < chunkCount; c++) {
+		const coord: Vec3 = [r.u16(), r.u16(), r.u16()];
+		if (coord[0] >= maxChunk[0] || coord[1] >= maxChunk[1] || coord[2] >= maxChunk[2]) {
+			throw new VxbError('повреждённый чанк в .vxb');
+		}
+		const runCount = r.u32();
+		const data = new Uint8Array(CHUNK_VOLUME);
+		let offset = 0;
+		for (let i = 0; i < runCount; i++) {
+			const length = r.u16();
+			const value = r.u8();
+			if (value > materialCount) throw new VxbError('повреждённый чанк в .vxb');
+			if (offset + length > CHUNK_VOLUME) throw new VxbError('повреждённый чанк в .vxb');
+			data.fill(value, offset, offset + length);
+			offset += length;
+		}
+		if (offset !== CHUNK_VOLUME) throw new VxbError('повреждённый чанк в .vxb');
+		world.setChunk(coord, data);
+	}
+	return world;
 }
 
 export async function decodeVxb(input: ArrayBuffer | Uint8Array): Promise<Required<VxbData>> {
@@ -223,32 +278,7 @@ export async function decodeVxb(input: ArrayBuffer | Uint8Array): Promise<Requir
 		materials.push({ color, emissive, kind, vary });
 	}
 
-	const world = new VoxelWorld(size);
-	const maxChunk: Vec3 = [
-		Math.ceil(size[0] / CHUNK),
-		Math.ceil(size[1] / CHUNK),
-		Math.ceil(size[2] / CHUNK),
-	];
-	const chunkCount = r.u32();
-	for (let c = 0; c < chunkCount; c++) {
-		const coord: Vec3 = [r.u16(), r.u16(), r.u16()];
-		if (coord[0] >= maxChunk[0] || coord[1] >= maxChunk[1] || coord[2] >= maxChunk[2]) {
-			throw new VxbError('повреждённый чанк в .vxb');
-		}
-		const runCount = r.u32();
-		const data = new Uint8Array(CHUNK_VOLUME);
-		let offset = 0;
-		for (let i = 0; i < runCount; i++) {
-			const length = r.u16();
-			const value = r.u8();
-			if (value > materialCount) throw new VxbError('повреждённый чанк в .vxb');
-			if (offset + length > CHUNK_VOLUME) throw new VxbError('повреждённый чанк в .vxb');
-			data.fill(value, offset, offset + length);
-			offset += length;
-		}
-		if (offset !== CHUNK_VOLUME) throw new VxbError('повреждённый чанк в .vxb');
-		world.setChunk(coord, data);
-	}
+	const world = readChunks(r, size, materialCount);
 	const anchors: Record<string, Vec3> = {};
 	const anchorCount = r.u16();
 	const decoder = new TextDecoder();
@@ -256,5 +286,16 @@ export async function decodeVxb(input: ArrayBuffer | Uint8Array): Promise<Requir
 		const name = decoder.decode(r.raw(r.u8()));
 		anchors[name] = [r.f32(), r.f32(), r.f32()];
 	}
-	return { world, materials, anchors };
+	const detail =
+		r.u8() === 1
+			? readChunks(r, [size[0] * DETAIL, size[1] * DETAIL, size[2] * DETAIL], materialCount)
+			: null;
+	let light: LightVolume | null = null;
+	if (r.u8() === 1) {
+		const cell = r.u8();
+		const dims: Vec3 = [r.u16(), r.u16(), r.u16()];
+		const glowScale = r.f32();
+		light = unpackLight(cell, dims, glowScale, r.raw(packedLightSize(dims)));
+	}
+	return { world, materials, anchors, detail, light };
 }

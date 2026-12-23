@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { SceneConfig, Vec3 } from '../engine/types.ts';
+import type { ClickReaction, SceneConfig, Vec3 } from '../engine/types.ts';
 import { MAX_MATERIALS } from '../engine/voxel/constants.ts';
 import { ANCHOR_REF_RE } from './anchors.ts';
 import {
@@ -57,6 +57,26 @@ const point = z.custom<Point>(
 // R1: zod 4 сообщает об ошибке непройденного члена z.union как общее "Invalid input" и теряет
 // сообщение refine, поэтому `animate` — не union([behaviour, array(behaviour)]), а один
 // z.custom с трансформацией в массив.
+const onClick = z.custom<ClickReaction>(
+	(v) =>
+		v === 'hop' ||
+		v === 'spin' ||
+		v === 'scatter' ||
+		v === 'none' ||
+		(typeof v === 'object' &&
+			v !== null &&
+			'open' in v &&
+			isFiniteNumberTuple(v.open) &&
+			v.open.length === 3),
+	"onClick: 'hop' | 'spin' | 'scatter' | 'none' | { open: [x, y, z] } (градусы)",
+);
+
+const tourPoint = z.strictObject({
+	position: vec3,
+	target: vec3,
+	fov: z.number().min(10).max(110).optional(),
+});
+
 const entity = z
 	.strictObject({
 		id: z
@@ -68,6 +88,8 @@ const entity = z
 		at: point.optional(),
 		rotate: z.number().default(0),
 		count: z.number().int().min(1).max(64).default(1),
+		// Реакция на клик; по умолчанию птицы разлетаются, остальные подпрыгивают.
+		onClick: onClick.optional(),
 		animate: z
 			.custom<Behaviour | Behaviour[]>(
 				(v) => v === undefined || isBehaviour(v) || (Array.isArray(v) && v.every(isBehaviour)),
@@ -208,6 +230,33 @@ export const dioramaSchema = z.strictObject({
 			fog: z.number().min(0).max(0.05).default(0),
 			// Воздушная перспектива: задник и всё ниже y = 0 тонут в цвете неба.
 			haze: z.number().min(0).max(1).default(DEFAULT_HAZE),
+			// Заполняющий свет: поднимает тени, когда солнце или луна светят навстречу зрителю.
+			fill: z.number().min(0.3).max(4).default(1),
+			// Режиссёрский свет: заданное здесь не зависит от часа.
+			look: z
+				.strictObject({
+					key: z
+						.strictObject({
+							from: vec3.refine(
+								(v) => Math.hypot(...v) > 0,
+								'from: направление не может быть нулевым',
+							),
+							color: hexColor.optional(),
+							intensity: z.number().min(0).max(20).optional(),
+						})
+						.optional(),
+					ambient: z
+						.strictObject({
+							sky: hexColor.optional(),
+							ground: hexColor.optional(),
+							intensity: z.number().min(0).max(10).optional(),
+						})
+						.optional(),
+					zenith: hexColor.optional(),
+					horizon: hexColor.optional(),
+					exposure: z.number().min(0.2).max(4).optional(),
+				})
+				.optional(),
 			// Задник вокруг диорамы: объёмные облака, горы на горизонте, облачное море внизу.
 			backdrop: z
 				.strictObject({
@@ -229,11 +278,24 @@ export const dioramaSchema = z.strictObject({
 			captureTime: z.number().min(0).max(60).default(2),
 			// Эффект миниатюры: верх и низ кадра размыты (0 — выключено).
 			tiltShift: z.number().min(0).max(1).default(0),
+			// Кадры облёта; без них движок строит облёт сам.
+			tour: z
+				.array(
+					z.strictObject({
+						from: tourPoint,
+						to: tourPoint,
+						seconds: z.number().min(1).max(60).default(7),
+					}),
+				)
+				.max(12)
+				.default([]),
 		})
 		.prefault({}),
 	base: z.enum(['none', 'wood', 'stone']).default('none'),
 });
 
+/** Одна запись `entities` — чтобы выносить наборы сущностей в отдельные массивы и функции. */
+export type EntityInput = z.input<typeof entity>;
 export type DioramaInput = z.input<typeof dioramaSchema>;
 export type Diorama = z.output<typeof dioramaSchema>;
 
@@ -275,6 +337,8 @@ export function toSceneConfig(d: Diorama): SceneConfig {
 		seed: d.seed,
 		fog: d.atmosphere.fog,
 		haze: d.atmosphere.haze,
+		fill: d.atmosphere.fill,
+		look: d.atmosphere.look,
 		backdrop: d.atmosphere.backdrop,
 		base: d.base,
 		camera: {
@@ -284,6 +348,7 @@ export function toSceneConfig(d: Diorama): SceneConfig {
 			minDistance: d.camera.minDistance ?? span * 0.3,
 			maxDistance: d.camera.maxDistance ?? span * 3,
 			tiltShift: d.camera.tiltShift,
+			tour: d.camera.tour,
 		},
 		captureTime: d.camera.captureTime,
 	};

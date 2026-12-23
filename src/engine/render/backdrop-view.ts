@@ -11,7 +11,7 @@ import {
 	Vector3,
 } from 'three/webgpu';
 
-import { type BackdropBox, backdropLayout } from '../atmosphere/backdrop.ts';
+import { type BackdropBox, backdropLayout, cloudGlow, cloudTint } from '../atmosphere/backdrop.ts';
 import type { BackdropConfig, Vec3 } from '../types.ts';
 
 const DEFAULT_MOUNTAIN = '#7d8ca6';
@@ -19,8 +19,8 @@ const DEFAULT_MOUNTAIN = '#7d8ca6';
 const CLOUD_DRIFT = (Math.PI * 2) / 1800;
 
 export interface BackdropView {
-	/** time — часы анимации (с); night — 0..1. */
-	update(time: number, night: number): void;
+	/** time — часы анимации (с); night — 0..1; horizon — цвет неба у горизонта. */
+	update(time: number, night: number, horizon: string): void;
 	dispose(): void;
 }
 
@@ -61,7 +61,8 @@ export function createBackdropView(
 	// Облака подсвечены изнутри — иначе теневые бока выходят грязно-серыми.
 	const glow = uniform(0.35);
 	const cloudMaterial = new MeshStandardNodeMaterial({ color: '#ffffff', roughness: 1 });
-	cloudMaterial.emissiveNode = uniform(new Color('#ffffff')).mul(glow);
+	const tint = uniform(new Color('#ffffff'));
+	cloudMaterial.emissiveNode = tint.mul(glow);
 	const mountainMaterial = new MeshStandardNodeMaterial({
 		color: config.mountainColor ?? DEFAULT_MOUNTAIN,
 		roughness: 1,
@@ -78,9 +79,11 @@ export function createBackdropView(
 	scene.add(root);
 
 	return {
-		update(time, night) {
+		update(time, night, horizon) {
 			drifting.rotation.y = time * CLOUD_DRIFT;
-			glow.value = 0.35 * (1 - night) + 0.04;
+			glow.value = cloudGlow(night);
+			tint.value.set(cloudTint(horizon, night));
+			cloudMaterial.color.copy(tint.value);
 		},
 		dispose() {
 			scene.remove(root);

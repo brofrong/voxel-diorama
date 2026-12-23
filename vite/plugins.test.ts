@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { affectsBake, parseBakedPath, slugFromChangedFile } from './diorama-dev.ts';
-import { hasThumbHeader, isWebp, parseThumbPath } from './thumbnail.ts';
+import { affectsBake, parseBakedPath, slugFromChangedFile, sourceStamp } from './diorama-dev.ts';
+import { hasThumbHeader, isWebp, parseShotName, parseThumbPath } from './thumbnail.ts';
 
 test('parseBakedPath', () => {
 	expect(parseBakedPath('/quiet-valley.vxb')).toBe('quiet-valley');
@@ -44,4 +47,40 @@ test('hasThumbHeader', () => {
 	expect(hasThumbHeader(['1'])).toBe(true);
 	expect(hasThumbHeader('0')).toBe(false);
 	expect(hasThumbHeader(undefined)).toBe(false);
+});
+
+test('parseShotName: только безопасное имя', () => {
+	expect(parseShotName('/cave?shot=night-2')).toBe('night-2');
+	expect(parseShotName('/cave')).toBeNull();
+	expect(parseShotName('/cave?shot=../../etc')).toBeNull();
+	expect(parseShotName('/cave?shot=')).toBeNull();
+});
+
+test('sourceStamp меняется от правки, добавления и удаления файла', () => {
+	const root = mkdtempSync(join(tmpdir(), 'stamp-'));
+	try {
+		const dir = join(root, 'src/dioramas/a');
+		mkdirSync(dir, { recursive: true });
+		const file = join(dir, 'index.ts');
+		writeFileSync(file, '1');
+		utimesSync(file, 1000, 1000);
+		const first = sourceStamp(root);
+		expect(sourceStamp(root)).toBe(first);
+		utimesSync(file, 2000, 2000);
+		const edited = sourceStamp(root);
+		expect(edited).not.toBe(first);
+		writeFileSync(join(dir, 'b.ts'), '2');
+		utimesSync(join(dir, 'b.ts'), 1500, 1500);
+		expect(sourceStamp(root)).not.toBe(edited);
+		rmSync(join(dir, 'b.ts'));
+		expect(sourceStamp(root)).toBe(edited);
+		// Отпечаток одной диорамы не замечает правок соседней.
+		const single = sourceStamp(root, 'a');
+		mkdirSync(join(root, 'src/dioramas/b'));
+		writeFileSync(join(root, 'src/dioramas/b/index.ts'), '3');
+		expect(sourceStamp(root, 'a')).toBe(single);
+		expect(sourceStamp(root)).not.toBe(edited);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

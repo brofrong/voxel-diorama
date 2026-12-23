@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../engine/types.ts';
 import { AIR } from '../materials.ts';
 import { createNoise3D } from '../noise.ts';
+import type { Field } from '../sdf.ts';
 
 export interface BlobOptions {
 	/** Неровность края: 0 — гладкий эллипсоид, 0.5 — сильно бугристый. По умолчанию 0.3. */
@@ -231,6 +232,46 @@ export abstract class VoxelCanvas {
 				for (let y = Math.floor(py - r); y <= Math.ceil(py + r); y++) {
 					for (let x = Math.floor(px - r); x <= Math.ceil(px + r); x++) {
 						if ((x - px) ** 2 + (y - py) ** 2 + (z - pz) ** 2 <= r2) this.write(x, y, z, id);
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Заливает форму, заданную полем расстояний (см. `sdf`), внутри коробки [a, b]. material —
+	 * имя или функция от глубины под поверхностью (0 — у края) и точки: слои, полосы, жилы.
+	 * Вернув null, функция оставляет воксель как есть.
+	 */
+	sdf(
+		a: Vec3,
+		b: Vec3,
+		field: Field,
+		material: string | ((depth: number, p: Vec3) => string | null),
+	): void {
+		const [x0, x1] = sorted(a[0], b[0]);
+		const [y0, y1] = sorted(a[1], b[1]);
+		const [z0, z1] = sorted(a[2], b[2]);
+		const fixed = typeof material === 'string' ? this.resolve(material) : 0;
+		const block = 4;
+		for (let bz = z0; bz <= z1; bz += block) {
+			for (let by = y0; by <= y1; by += block) {
+				for (let bx = x0; bx <= x1; bx += block) {
+					// Поле — почти расстояние: далёкий от формы блок пропускаем целиком.
+					if (field(bx + 2, by + 2, bz + 2) > 7) continue;
+					for (let z = bz; z < bz + block && z <= z1; z++) {
+						for (let y = by; y < by + block && y <= y1; y++) {
+							for (let x = bx; x < bx + block && x <= x1; x++) {
+								const d = field(x + 0.5, y + 0.5, z + 0.5);
+								if (d > 0) continue;
+								if (typeof material === 'string') {
+									this.write(x, y, z, fixed);
+									continue;
+								}
+								const name = material(-d, [x, y, z]);
+								if (name !== null) this.write(x, y, z, this.resolve(name));
+							}
+						}
 					}
 				}
 			}

@@ -1,13 +1,20 @@
 import { Group } from 'three/webgpu';
 
 import { DayClock, TIME_SYNONYMS } from './atmosphere/daycycle.ts';
+import { foliageWeight, type Season, seasonWeights, snowfall } from './atmosphere/seasons.ts';
 import { EntityLayer } from './entities/layer.ts';
 import { LightLayer } from './lights.ts';
 import { fetchBytes } from './load.ts';
 import { type GroundField, ParticleLayer } from './particles/layer.ts';
+import { pickVoxel } from './play/pick.ts';
+import { findSounds, Soundscape } from './play/soundscape.ts';
+import { autoTour, clearTour, tourLength, tourPose } from './play/tour.ts';
+import { WalkView } from './play/walk-view.ts';
+import { type Cell, findSpawn } from './play/walk.ts';
 import { FlyInput, flyVelocity } from './render/fly.ts';
 import { FpsMeter } from './render/fps.ts';
 import { createWorldMaterials } from './render/materials.ts';
+import { PaletteAtlas } from './render/palette-atlas.ts';
 import {
 	type DeviceCaps,
 	lowerQuality,
@@ -17,22 +24,31 @@ import {
 import { backendName, createRenderer } from './render/renderer.ts';
 import { Stage } from './render/stage.ts';
 import { createAtmosphereUniforms } from './render/uniforms.ts';
+import { VolumeLight } from './render/volume-light.ts';
 import type {
 	AtmosphereFactory,
+	AtmosphereSpec,
 	EntityFactory,
+	EntityInstance,
+	Material,
 	QualityLevel,
 	QualitySetting,
 	SceneConfig,
 	SkyConfig,
 	TimeOfDay,
+	Vec3,
 	WorldContext,
 } from './types.ts';
-import { buildHeightmap } from './voxel/heightmap.ts';
+import { DETAIL } from './voxel/constants.ts';
+import { buildHeightmap, surfaceBelow } from './voxel/heightmap.ts';
+import type { LightVolume } from './voxel/light-volume.ts';
 import { MesherPool } from './voxel/mesher-pool.ts';
 import { buildPaletteLUT } from './voxel/palette.ts';
 import { decodeVxb } from './voxel/vxb.ts';
+import type { VoxelWorld } from './voxel/world.ts';
 import { meshWorld } from './world-mesh.ts';
 
+export { SEASONS, type Season } from './atmosphere/seasons.ts';
 export { LoadError } from './load.ts';
 export { NoGraphicsError } from './render/renderer.ts';
 export type {
@@ -51,6 +67,7 @@ export type {
 	SkyKind,
 	TimeConfig,
 	TimeOfDay,
+	TourShot,
 	Vec3,
 	WorldContext,
 } from './types.ts';
@@ -73,12 +90,24 @@ export interface MountOptions {
 	particles?: boolean;
 	/** Множитель скорости полёта WASD (по умолчанию 1). */
 	flySpeed?: number;
+	/** Мир собирается из кусочков при открытии. */
+	assemble?: boolean;
+	season?: Season;
+	/** Режим камеры сменился сам (Esc из прогулки, негде встать). */
+	onModeChange?: (mode: CameraMode) => void;
+	/** Зритель щёлкнул по светящемуся вокселю — свет погас или зажёгся. */
+	onLampsChange?: (on: boolean) => void;
 }
+
+/** orbit — вращение вокруг диорамы, walk — прогулка от первого лица, tour — облёт. */
+export type CameraMode = 'orbit' | 'walk' | 'tour';
 
 export interface CaptureOptions {
 	width?: number;
 	height?: number;
 	quality?: number;
+	/** По умолчанию webp; png — без потерь, для обоев. */
+	type?: 'image/webp' | 'image/png';
 }
 
 export interface DioramaController {
@@ -103,15 +132,56 @@ export interface DioramaController {
 	/** Множитель скорости полёта WASD (1 — базовая). */
 	setFlySpeed(multiplier: number): void;
 	/** Ракурс: азимут и наклон в градусах, zoom — множитель расстояния (1 — как в диораме). */
-	setView(view: { azimuth: number; elevation: number; zoom?: number }): void;
+	setView(view: { azimuth: number; elevation: number; zoom?: number; target?: Vec3 }): void;
 	/** Пересоздать сущности на текущем мире. */
 	setEntities(factory: EntityFactory | undefined): void;
 	/** Кадров в секунду (0 — на паузе или до первого замера). */
 	getFps(): number;
-	/** Кадр в заданном разрешении, webp. */
+	/** Сменить сезон (плавно; в режиме скриншота — сразу). */
+	setSeason(season: Season): void;
+	getSeason(): Season;
+	/** Выключить или зажечь все лампы диорамы. */
+	setLamps(on: boolean): void;
+	getLamps(): boolean;
+	/** false — в этот режим перейти нельзя (негде встать). */
+	setMode(mode: CameraMode): boolean;
+	getMode(): CameraMode;
+	/** Длина облёта, секунд; setMode('tour') начинает его сначала. */
+	readonly tourSeconds: number;
+	/** Собрать мир заново на глазах у зрителя. */
+	playAssembly(): void;
+	/** Включать — по жесту пользователя (политика автозапуска браузеров). */
+	setSound(on: boolean): void;
+	/** Всё, что нужно трассировщику для снимка того, что сейчас на экране. */
+	still(): StillInput | null;
+	/** Рисовать в фиксированном разрешении (запись видео); null — снова по размеру холста. */
+	setOutputSize(size: { width: number; height: number } | null): void;
+	/** Сдвинуть время на dt секунд и нарисовать кадр сразу: покадровая запись видео на паузе. */
+	advance(dt: number): void;
+	/** Кадр в заданном разрешении. PNG (обои) снимается в качестве high. */
 	captureThumbnail(options?: CaptureOptions): Promise<Blob>;
 	dispose(): void;
 }
+
+/** Состояние сцены на этот момент — вход `buildScene` из `src/tracer`. */
+export interface StillInput {
+	config: SceneConfig;
+	world: VoxelWorld;
+	detail: VoxelWorld | null;
+	materials: readonly Material[];
+	light: LightVolume;
+	entities: readonly EntityInstance[];
+	atmosphere: AtmosphereSpec;
+	surface: Int16Array;
+	hour: number;
+	time: number;
+	season: Season;
+	lamps: number;
+	camera: { position: Vec3; target: Vec3; fov: number };
+}
+
+/** За сколько секунд мир собирается из кусочков. */
+const ASSEMBLY_SECONDS = 3.2;
 
 /** Монтирует диораму в canvas. Резолвится, когда весь мир загружен и смеширован. */
 export async function mountDiorama(
@@ -122,7 +192,9 @@ export async function mountDiorama(
 	const renderer = await createRenderer(canvas);
 	const uniforms = createAtmosphereUniforms();
 	const stage = new Stage(renderer, config, uniforms);
-	const materials = createWorldMaterials(uniforms);
+	const palette = new PaletteAtlas();
+	const volume = new VolumeLight(uniforms);
+	const materials = createWorldMaterials({ uniforms, palette, volume });
 	const capture = options.fixedTime !== undefined;
 	const clock = new DayClock(config.time);
 	// В режиме скриншота часы не идут (advance не вызывается) — час стоит на time.start,
@@ -136,10 +208,16 @@ export async function mountDiorama(
 	let qualitySetting: QualitySetting = options.quality ?? 'auto';
 	let frameSamples: number[] | null = null;
 	let particles: ParticleLayer | null = null;
+	let seasonSnow: ParticleLayer | null = null;
 	let lights: LightLayer | null = null;
+	/** Заданный размер кадра (запись видео) или null — по холсту. */
+	let output: { width: number; height: number } | null = null;
 	const setLevel = (level: QualityLevel): void => {
 		stage.setQuality(level);
 		particles?.setDensity(stage.preset.particles);
+		seasonSnow?.setDensity(stage.preset.particles);
+		// Качество меняет плотность пикселей; при записи размер кадра задан жёстко.
+		if (output) resize();
 	};
 	const applyQuality = (): void => {
 		setLevel(resolveQuality(qualitySetting, caps, capture));
@@ -164,6 +242,35 @@ export async function mountDiorama(
 	const fly = capture ? null : new FlyInput(window);
 	let flyMultiplier = options.flySpeed ?? 1;
 	const fps = new FpsMeter();
+
+	let voxels: {
+		world: VoxelWorld;
+		materials: readonly Material[];
+		detail: VoxelWorld | null;
+		light: LightVolume | null;
+	} | null = null;
+	let spec: AtmosphereSpec = { emitters: [], lights: [] };
+	let instances: readonly EntityInstance[] = [];
+	let season: Season = options.season ?? 'default';
+	const applySeason = (k: number): void => {
+		const goal = seasonWeights(season);
+		for (const name of ['spring', 'autumn', 'winter'] as const) {
+			const u = uniforms[name];
+			const next = u.value + (goal[name] - u.value) * k;
+			u.value = Math.abs(goal[name] - next) < 0.002 ? goal[name] : next;
+		}
+	};
+	applySeason(1);
+	let lampsOn = true;
+	/** Секунды с начала сборки мира; null — мир собран. */
+	let assembling: number | null = null;
+	if (options.assemble && !capture) uniforms.assembly.value = 0;
+	let mode: CameraMode = 'orbit';
+	let walk: WalkView | null = null;
+	let tourTime = 0;
+	const ownTour = (config.camera.tour?.length ?? 0) > 0;
+	let shots = ownTour ? (config.camera.tour ?? []) : autoTour(config);
+	let sound: Soundscape | null = null;
 	// В режиме скриншота сцена статична: кадр рисуется, только когда что-то поменялось
 	// (камера, настройки, мир). Иначе слабая (программная) графика захлёбывается.
 	let dirty = true;
@@ -172,11 +279,24 @@ export async function mountDiorama(
 	};
 	stage.controls.addEventListener('change', invalidate);
 
+	/** Живность и частицы появляются, когда их мир почти собран. */
+	const showLife = (): void => {
+		const visible = uniforms.assembly.value > 0.92;
+		if (layer) layer.group.visible = visible;
+		if (particles) particles.group.visible = visible && particlesEnabled;
+	};
+
 	const frame = (): void => {
+		renderer.updateFrame();
 		uniforms.time.value = animTime;
+		showLife();
 		stage.setHour(currentHour());
 		layer?.update(animTime);
 		particles?.update(positionOf, uniforms.night.value);
+		if (seasonSnow) {
+			seasonSnow.group.visible = particlesEnabled && uniforms.winter.value > 0.05;
+			seasonSnow.update(positionOf, 0, uniforms.winter.value);
+		}
 		lights?.update(animTime, uniforms.night.value, positionOf);
 		stage.render();
 	};
@@ -189,12 +309,37 @@ export async function mountDiorama(
 	};
 
 	const resize = (): void => {
-		stage.resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
+		if (output) {
+			renderer.setPixelRatio(1);
+			stage.resize(output.width, output.height);
+		} else stage.resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
 		redrawIfIdle();
 	};
 	const observer = new ResizeObserver(resize);
 	observer.observe(canvas);
 	resize();
+
+	/** Сдвигает всё живое на dt секунд: камеру, анимацию, часы, сезон, сборку мира. */
+	const tick = (dt: number): void => {
+		if (walk && fly) {
+			stage.setPose(walk.update(dt, fly.keys));
+		} else if (mode === 'tour') {
+			tourTime += dt;
+			stage.setPose(tourPose(shots, tourTime));
+		} else if (fly && fly.keys.size > 0) {
+			const v = flyVelocity(fly.keys, stage.yaw, stage.flySpeed * flyMultiplier);
+			stage.pan([v[0] * dt, v[1] * dt, v[2] * dt]);
+		}
+		animTime += dt;
+		clock.advance(dt);
+		applySeason(1 - Math.exp(-dt * 2.2));
+		stage.lamps += ((lampsOn ? 1 : 0) - stage.lamps) * (1 - Math.exp(-dt * 7));
+		if (assembling !== null) {
+			assembling += dt;
+			uniforms.assembly.value = Math.min(1, assembling / ASSEMBLY_SECONDS);
+			if (uniforms.assembly.value === 1) assembling = null;
+		}
+	};
 
 	const loop = (): void => {
 		if (capture) {
@@ -207,14 +352,14 @@ export async function mountDiorama(
 		const raw = Math.max(0, (now - lastFrame) / 1000);
 		const dt = Math.min(0.1, raw);
 		fps.sample(raw);
-		if (fly && fly.keys.size > 0) {
-			const v = flyVelocity(fly.keys, stage.yaw, stage.flySpeed * flyMultiplier);
-			stage.pan([v[0] * dt, v[1] * dt, v[2] * dt]);
-		}
-		if (!capture) {
-			animTime += dt;
-			clock.advance(dt);
-		}
+		tick(dt);
+		const eye = stage.camera.position;
+		sound?.update({
+			position: [eye.x, eye.y, eye.z],
+			span: Math.max(config.size[0], config.size[2]),
+			night: uniforms.night.value,
+			winter: uniforms.winter.value,
+		});
 		if (frameSamples) {
 			frameSamples.push(dt * 1000);
 			const verdict = shouldDowngrade(frameSamples);
@@ -230,6 +375,8 @@ export async function mountDiorama(
 		const running = !userPaused && !document.hidden && !disposed;
 		if (running) lastFrame = performance.now();
 		else fps.reset();
+		if (running) sound?.resume();
+		else sound?.suspend();
 		void renderer.setAnimationLoop(running ? loop : null);
 	};
 	document.addEventListener('visibilitychange', syncLoop);
@@ -242,7 +389,7 @@ export async function mountDiorama(
 		lights = null;
 		if (disposed || !atmosphereFactory || !worldContext || !field) return;
 		try {
-			const spec = atmosphereFactory({
+			spec = atmosphereFactory({
 				...worldContext,
 				size: config.size,
 				entityIds: layer?.ids ?? [],
@@ -267,7 +414,8 @@ export async function mountDiorama(
 		animTime = options.fixedTime ?? 0;
 		if (entityFactory && worldContext) {
 			try {
-				layer = new EntityLayer(entityFactory(worldContext), materials);
+				instances = entityFactory(worldContext);
+				layer = new EntityLayer([...instances], materials, palette);
 				stage.scene.add(layer.group);
 				layer.update(animTime);
 			} catch (error) {
@@ -281,32 +429,146 @@ export async function mountDiorama(
 	const loadWorld = async (url: string, progressive: boolean): Promise<void> => {
 		const report = options.onProgress;
 		const bytes = await fetchBytes(url, (p) => report?.(p * 0.5));
-		const { world, materials: palette, anchors } = await decodeVxb(bytes);
-		const heightmap = buildHeightmap(world, palette);
+		const { world, materials: list, anchors, detail, light } = await decodeVxb(bytes);
+		const heightmap = buildHeightmap(world, list);
 		const context: WorldContext = { anchors, groundAt: heightmap.groundAt };
 		pool?.dispose();
-		const meshPool = new MesherPool(buildPaletteLUT(palette));
+		const meshPool = new MesherPool(buildPaletteLUT(list));
 		pool = meshPool;
 		const target = progressive ? stage.world : new Group();
+		// Палитру и свет меняем вместе с мешем: иначе старый мир мигнёт чужими цветами.
+		const dress = (): void => {
+			palette.setWorld(list);
+			volume.set(light);
+		};
+		if (progressive) dress();
 		try {
 			await meshWorld(world, meshPool, target, materials, (f) => {
 				invalidate();
 				report?.(0.5 + 0.5 * f);
 			});
+			if (detail) await meshWorld(detail, meshPool, target, materials, undefined, 1 / DETAIL);
 		} finally {
 			// Воркеры нужны только на время мешинга.
 			meshPool.dispose();
 			if (pool === meshPool) pool = null;
 		}
-		if (!progressive) stage.replaceWorld(target);
+		if (disposed) return;
+		if (!progressive) {
+			dress();
+			stage.replaceWorld(target);
+		} else if (options.assemble && !capture) assembling = 0;
+		voxels = { world, materials: list, detail, light };
 		worldContext = context;
-		field = heightmap;
+		field = { ...heightmap, below: (y) => surfaceBelow(world, y) };
+		if (!ownTour) {
+			shots = clearTour(
+				autoTour(config),
+				(origin, direction) => pickVoxel(world, origin, direction, 1e4)?.distance ?? Infinity,
+			);
+		}
+		seasonSnow?.dispose();
+		seasonSnow = new ParticleLayer([snowfall(config.size, config.seed)], heightmap, uniforms);
+		seasonSnow.setDensity(stage.preset.particles);
+		stage.scene.add(seasonSnow.group);
 		rebuildEntities();
 	};
+
+	const cellAt = (x: number, y: number, z: number): Cell => {
+		const id = voxels?.world.get(x, y, z) ?? 0;
+		if (!voxels || id === 0) return 'empty';
+		return voxels.materials[id - 1].kind === 'water' ? 'water' : 'solid';
+	};
+
+	const setLamps = (on: boolean): void => {
+		lampsOn = on;
+		if (capture || userPaused) stage.lamps = on ? 1 : 0;
+		redrawIfIdle();
+	};
+
+	/** Ракурс зрителя до прогулки или облёта — туда и вернёмся. */
+	let orbitView: Vec3 | null = null;
+	const setMode = (next: CameraMode): boolean => {
+		if (capture || next === mode) {
+			if (next === 'tour') tourTime = 0;
+			return !capture;
+		}
+		if (next === 'walk') {
+			const t = stage.controls.target;
+			const spawn = findSpawn(config.size, [t.x, t.y, t.z], cellAt);
+			if (!spawn) return false;
+			if (mode === 'orbit') orbitView = stage.camera.position.toArray() as Vec3;
+			walk = new WalkView(canvas, spawn, stage.yaw, cellAt);
+		} else {
+			walk?.dispose();
+			walk = null;
+			if (next === 'tour') {
+				if (mode === 'orbit') orbitView = stage.camera.position.toArray() as Vec3;
+				tourTime = 0;
+			} else {
+				if (orbitView) stage.camera.position.set(...orbitView);
+				stage.setPose(null);
+			}
+		}
+		mode = next;
+		redrawIfIdle();
+		return true;
+	};
+	const onLockChange = (): void => {
+		// Esc снимает захват указателя — заодно выходим из прогулки.
+		if (mode === 'walk' && document.pointerLockElement === null && walk) {
+			setMode('orbit');
+			options.onModeChange?.('orbit');
+		}
+	};
+	document.addEventListener('pointerlockchange', onLockChange);
+
+	// Клик (не перетаскивание): сущность под курсором реагирует, светящийся воксель — выключатель.
+	let press: { x: number; y: number; at: number } | null = null;
+	const onPress = (e: PointerEvent): void => {
+		press = { x: e.clientX, y: e.clientY, at: performance.now() };
+	};
+	const onRelease = (e: PointerEvent): void => {
+		const p = press;
+		press = null;
+		if (!p || mode === 'walk' || performance.now() - p.at > 350) return;
+		if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) return;
+		const rect = canvas.getBoundingClientRect();
+		const ray = stage.rayAt(
+			((e.clientX - rect.left) / rect.width) * 2 - 1,
+			1 - ((e.clientY - rect.top) / rect.height) * 2,
+		);
+		const wall = voxels
+			? pickVoxel(voxels.world, ray.origin, ray.direction, stage.camera.far)
+			: null;
+		const target = layer?.pick(ray.origin, ray.direction);
+		// Небольшой запас: ноги персонажа утоплены в землю, а сфера грубая.
+		if (target && (!wall || target.distance < wall.distance + 1.5)) {
+			layer?.react(target.index, animTime);
+			return;
+		}
+		if (wall && voxels && voxels.materials[wall.material - 1].emissive > 0) {
+			setLamps(!lampsOn);
+			options.onLampsChange?.(lampsOn);
+		}
+	};
+	if (!capture) {
+		canvas.addEventListener('pointerdown', onPress);
+		canvas.addEventListener('pointerup', onRelease);
+	}
 
 	const dispose = (): void => {
 		if (disposed) return;
 		disposed = true;
+		canvas.removeEventListener('pointerdown', onPress);
+		canvas.removeEventListener('pointerup', onRelease);
+		document.removeEventListener('pointerlockchange', onLockChange);
+		walk?.dispose();
+		walk = null;
+		sound?.dispose();
+		sound = null;
+		seasonSnow?.dispose();
+		seasonSnow = null;
 		void renderer.setAnimationLoop(null);
 		stage.controls.removeEventListener('change', invalidate);
 		fly?.dispose();
@@ -321,6 +583,8 @@ export async function mountDiorama(
 		lights = null;
 		stage.dispose();
 		for (const material of Object.values(materials)) material.dispose();
+		palette.dispose();
+		volume.dispose();
 		void renderer.dispose();
 	};
 
@@ -337,6 +601,8 @@ export async function mountDiorama(
 			return userPaused;
 		},
 		setTime(time) {
+			if (!(time in TIME_SYNONYMS))
+				throw new Error(`setTime: ${Object.keys(TIME_SYNONYMS).join(', ')}; час — setHour`);
 			clock.setHour(TIME_SYNONYMS[time]);
 			redrawIfIdle();
 		},
@@ -366,8 +632,8 @@ export async function mountDiorama(
 		setFlySpeed(multiplier) {
 			flyMultiplier = Math.max(0, multiplier);
 		},
-		setView({ azimuth, elevation, zoom }) {
-			stage.setView(azimuth, elevation, zoom);
+		setView({ azimuth, elevation, zoom, target }) {
+			stage.setView(azimuth, elevation, zoom, target);
 			redrawIfIdle();
 		},
 		setParticles(on) {
@@ -388,13 +654,76 @@ export async function mountDiorama(
 			if (atmosphere !== undefined) atmosphereFactory = atmosphere;
 			return loadWorld(url, false);
 		},
+		setSeason(next) {
+			season = next;
+			if (capture || userPaused) applySeason(1);
+			redrawIfIdle();
+		},
+		getSeason: () => season,
+		setLamps,
+		getLamps: () => lampsOn,
+		setMode,
+		getMode: () => mode,
+		tourSeconds: tourLength(shots),
+		playAssembly() {
+			if (capture) return;
+			uniforms.assembly.value = 0;
+			assembling = 0;
+		},
+		setSound(on) {
+			sound?.dispose();
+			sound = null;
+			if (!on || !voxels) return;
+			sound = new Soundscape(
+				findSounds(voxels.world, voxels.materials, spec.emitters, foliageWeight),
+			);
+			sound.resume();
+		},
 		getFps: () => fps.value,
 		setEntities(factory) {
 			entityFactory = factory;
 			rebuildEntities();
 		},
-		async captureThumbnail({ width = 1200, height = 800, quality = 0.9 } = {}) {
+		still() {
+			if (!voxels?.light || !field) return null;
+			const { position, target, fov } = stage.pose;
+			return {
+				config: { ...config, sky: stage.sky },
+				world: voxels.world,
+				detail: voxels.detail,
+				materials: voxels.materials,
+				light: voxels.light,
+				entities: instances,
+				atmosphere: particlesEnabled ? spec : { ...spec, emitters: [] },
+				surface: field.surface,
+				hour: currentHour(),
+				time: animTime,
+				season,
+				lamps: lampsOn ? 1 : 0,
+				camera: { position, target, fov },
+			};
+		},
+		setOutputSize(size) {
+			output = size;
+			if (!size) renderer.setPixelRatio(Math.min(window.devicePixelRatio, stage.preset.dpr));
+			resize();
+		},
+		advance(dt) {
+			tick(dt);
+			frame();
+		},
+		async captureThumbnail({
+			width = 1200,
+			height = 800,
+			quality = 0.9,
+			type = 'image/webp',
+		} = {}) {
 			const previousRatio = renderer.getPixelRatio();
+			const previousLevel = stage.quality;
+			if (type === 'image/png' && previousLevel !== 'high') setLevel('high');
+			// Снимок посреди сборки показал бы пустоту — на кадр собираем мир целиком.
+			const assembly = uniforms.assembly.value;
+			uniforms.assembly.value = 1;
 			renderer.setPixelRatio(1);
 			stage.resize(width, height);
 			try {
@@ -403,11 +732,13 @@ export async function mountDiorama(
 					frame();
 					canvas.toBlob(
 						(blob) => (blob ? resolve(blob) : reject(new Error('canvas.toBlob вернул null'))),
-						'image/webp',
+						type,
 						quality,
 					);
 				});
 			} finally {
+				uniforms.assembly.value = assembly;
+				if (stage.quality !== previousLevel) setLevel(previousLevel);
 				renderer.setPixelRatio(previousRatio);
 				resize();
 			}

@@ -22,6 +22,8 @@ export interface Pose {
 	parts: Record<string, Vec3>;
 	/** Части, у которых встроенная походка выключена (`limbs({ …, replace: true })`). */
 	replace: Set<string>;
+	/** true — в этот момент сущность не видна (см. `blink`). */
+	hidden?: boolean;
 }
 
 export interface BehaviourContext {

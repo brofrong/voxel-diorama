@@ -150,11 +150,38 @@ export function keyframes(options: { frames: Keyframe[]; loop?: boolean }): Beha
 	};
 }
 
-/** Лазейка: произвольная правка позы. Должна зависеть только от t и ctx (детерминизм). */
-export function custom(fn: (pose: Pose, t: number, ctx: BehaviourContext) => void): Behaviour {
+/**
+ * Появляется вспышками: видна `on` секунд каждые `every`, начиная с `at`. Свет и частицы,
+ * привязанные через `attachTo`, гаснут вместе с ней: молния, сломанная вывеска, призрак.
+ * `stutter` — дрожь внутри вспышки, как у настоящей молнии.
+ */
+export function blink(
+	options: { on?: number; every?: number; at?: number; stutter?: boolean } = {},
+): Behaviour {
+	const { on = 0.5, every = 5, at = 0, stutter = false } = options;
+	if (!(on > 0 && every > on)) throw new Error('blink: нужно 0 < on < every');
+	return {
+		kind: 'blink',
+		positional: false,
+		create: () => (pose, t) => {
+			const k = (((t - at) % every) + every) % every;
+			const dark = stutter && k > on * 0.3 && k < on * 0.45;
+			if (k >= on || dark) pose.hidden = true;
+		},
+	};
+}
+
+/**
+ * Лазейка: произвольная правка позы. Должна зависеть только от t и ctx (детерминизм).
+ * `positional` — функция сама задаёт `pose.position` (полёт по своей кривой): `at` не нужен.
+ */
+export function custom(
+	fn: (pose: Pose, t: number, ctx: BehaviourContext) => void,
+	options: { positional?: boolean } = {},
+): Behaviour {
 	return {
 		kind: 'custom',
-		positional: false,
+		positional: options.positional ?? false,
 		create: (ctx) => (pose, t) => fn(pose, t, ctx),
 	};
 }

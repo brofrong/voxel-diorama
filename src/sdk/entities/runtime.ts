@@ -107,6 +107,7 @@ export function createEntityRuntime(
 			out.push({
 				id: e.count > 1 ? `${label}[${i}]` : label,
 				parts: specs,
+				onClick: e.onClick ?? (e.rig?.skeleton === 'bird' ? 'scatter' : 'hop'),
 				pose(t) {
 					const position: Vec3 = base
 						? [base.position[0], base.position[1], base.position[2]]
@@ -132,6 +133,7 @@ export function createEntityRuntime(
 							rotation: pose.rotation,
 							lift: 0,
 							parts: [[0, 0, 0]],
+							hidden: pose.hidden,
 						};
 					}
 					const rp = poseRig(rigDef, pose.gait, pose.stride, t);
@@ -151,6 +153,7 @@ export function createEntityRuntime(
 						rotation: pose.rotation,
 						lift: rigDef.rootLift + rp.lift,
 						parts: rp.parts,
+						hidden: pose.hidden,
 					};
 				},
 			});

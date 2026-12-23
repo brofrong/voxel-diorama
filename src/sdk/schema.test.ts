@@ -34,6 +34,7 @@ describe('defineDiorama', () => {
 			sky: { kind: 'gradient' },
 			fog: 0,
 			haze: 0.5,
+			fill: 1,
 			backdrop: { clouds: 0, mountains: 0, cloudSea: false },
 		});
 		expect(d.camera.tiltShift).toBe(0);
@@ -243,5 +244,21 @@ describe('entities в схеме', () => {
 		expect(() => bad([{ model: box, at: 'Bad name' }])).toThrow(DioramaValidationError);
 		expect(() => bad([{ model: box, at: [1, 2, 3, 4] }])).toThrow('ожидается [x, z]');
 		expect(() => bad([{ model: box, at: { x: 1 } }])).toThrow('ожидается [x, z]');
+	});
+});
+
+describe('atmosphere.look', () => {
+	const withLook = (look: unknown): DioramaInput =>
+		({ ...minimal(), atmosphere: { look } }) as DioramaInput;
+
+	test('доходит до движка как есть', () => {
+		const look = { key: { from: [1, 2, 0], intensity: 1.5 }, zenith: '#0b1030', exposure: 1.2 };
+		expect(toSceneConfig(defineDiorama(withLook(look))).look).toEqual(look as never);
+		expect(toSceneConfig(defineDiorama(minimal())).look).toBeUndefined();
+	});
+
+	test('нулевое направление и лишние поля — ошибка', () => {
+		expect(() => defineDiorama(withLook({ key: { from: [0, 0, 0] } }))).toThrow('нулевым');
+		expect(() => defineDiorama(withLook({ sun: 1 }))).toThrow(DioramaValidationError);
 	});
 });

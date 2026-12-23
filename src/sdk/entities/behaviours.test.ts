@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { createRng } from '../rng.ts';
-import { bob, custom, keyframes, orbit, spin, sway } from './behaviours.ts';
+import { blink, bob, custom, keyframes, orbit, spin, sway } from './behaviours.ts';
 import {
 	type Behaviour,
 	type BehaviourContext,
@@ -158,4 +158,35 @@ describe('custom', () => {
 		expect(run(b, 2, ctx({ index: 3 })).position[0]).toBe(5);
 		expect(b.positional).toBe(false);
 	});
+});
+
+describe('blink', () => {
+	const hidden = (t: number, stutter = false): boolean =>
+		run(blink({ on: 1, every: 5, at: 2, stutter }), t).hidden === true;
+
+	test('видна on секунд каждые every, начиная с at', () => {
+		expect([1.9, 2, 2.9, 3, 6.9, 7.5].map((t) => hidden(t))).toEqual([
+			true,
+			false,
+			false,
+			true,
+			true,
+			false,
+		]);
+	});
+
+	test('stutter гасит на миг внутри вспышки', () => {
+		expect(hidden(2.35, true)).toBe(true);
+		expect(hidden(2.35)).toBe(false);
+		expect(hidden(2.5, true)).toBe(false);
+	});
+
+	test('период длиннее вспышки', () => {
+		expect(() => blink({ on: 2, every: 2 })).toThrow('blink');
+	});
+});
+
+test('custom может сам задавать положение', () => {
+	expect(custom(() => {}).positional).toBe(false);
+	expect(custom(() => {}, { positional: true }).positional).toBe(true);
 });

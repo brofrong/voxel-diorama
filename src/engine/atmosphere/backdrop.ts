@@ -1,4 +1,5 @@
 import type { BackdropConfig, Vec3 } from '../types.ts';
+import { mixHex } from './daycycle.ts';
 import { mulberry32 } from './random.ts';
 
 /** Один куб задника: центр, размеры и яркость (множитель цвета 0..1+). */
@@ -60,13 +61,20 @@ function cloudCells(rnd: () => number, cell: number, center: Vec3): BackdropBox[
 					center: [center[0] + x * cell, center[1] + y * cell, center[2] + z * cell],
 					size: [cell, cell, cell],
 					// Низ облака чуть темнее — как будто он в собственной тени.
-					shade: 0.86 + 0.1 * Math.min(1, y / 3) + 0.04 * rnd(),
+					shade: 0.78 + 0.18 * Math.min(1, y / 3) + 0.04 * rnd(),
 				});
 			}
 		}
 	}
 	return out;
 }
+
+/** Цвет облаков задника: к ночи они берут оттенок горизонта, а не остаются серыми. */
+export const cloudTint = (horizon: string, night: number): string =>
+	mixHex('#ffffff', horizon, 0.55 * night);
+
+/** Свечение облаков задника (доля их цвета). */
+export const cloudGlow = (night: number): number => 0.35 * (1 - night) + 0.13 * night;
 
 /** Детерминированная раскладка задника по seed и размеру диорамы. */
 export function backdropLayout(config: BackdropConfig, size: Vec3, seed: number): BackdropLayout {
@@ -105,7 +113,9 @@ export function backdropLayout(config: BackdropConfig, size: Vec3, seed: number)
 	if (config.mountains > 0) {
 		const rnd = mulberry32(seed ^ 0x1b873593);
 		const step = cell * 2;
+		// Дымка ниже y = 0 густеет до −radius: подошва гор должна уйти за эту границу.
 		const bottom = -radius;
+		const foot = -radius * 2;
 		// Горы должны подниматься над линией взгляда изометрической камеры — иначе их не видно.
 		const peak = sy * 0.5 + radius * 2.2 * config.mountains;
 		// Снеговая линия общая для всех гор: снег только на самых высоких вершинах.
@@ -154,8 +164,8 @@ export function backdropLayout(config: BackdropConfig, size: Vec3, seed: number)
 			const stepped = Math.round(top / cell) * cell;
 			if (stepped <= 0) continue;
 			layout.mountains.push({
-				center: [x, (bottom + stepped) / 2, z],
-				size: [step, stepped - bottom, step],
+				center: [x, (foot + stepped) / 2, z],
+				size: [step, stepped - foot, step],
 				// Выше — светлее: у подножия гора темнее, как в тени долины.
 				shade: 0.78 + 0.22 * Math.min(1, (stepped - bottom) / (peak - bottom)),
 			});

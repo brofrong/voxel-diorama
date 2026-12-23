@@ -24,3 +24,7 @@ vite.config.ts.timestamp-*
 
 # Запечённые диорамы (генерируются scripts/bake-all.ts)
 /static/baked
+
+# Черновые рендеры и рабочие снимки (diorama:shot, diorama:render, __diorama.shot)
+/.shots
+/.cache

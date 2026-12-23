@@ -61,8 +61,8 @@ export class ModelBuilder extends VoxelCanvas {
 		}
 		this.size = [options.size[0], options.size[1], options.size[2]];
 		const scale = options.scale ?? 1;
-		if (!(Number.isFinite(scale) && scale > 0 && scale <= 1)) {
-			throw new Error(`scale модели должен быть в (0, 1], получено ${scale}`);
+		if (!(Number.isFinite(scale) && scale > 0 && scale <= 4)) {
+			throw new Error(`scale модели должен быть в (0, 4], получено ${scale}`);
 		}
 		this.scale = scale;
 		this.pivot = options.pivot

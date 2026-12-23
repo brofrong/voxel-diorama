@@ -35,8 +35,9 @@ export function pointLight(o: PointLightOptions): LightDef {
 	const intensity = o.intensity ?? 2;
 	const distance = o.distance ?? 10;
 	const color = o.color ?? '#ffd27a';
-	if (!(intensity >= 0 && intensity <= 50)) throw new Error('pointLight: intensity — от 0 до 50');
-	if (!(distance > 0 && distance <= 200)) throw new Error('pointLight: distance — от 0 до 200');
+	if (!(intensity >= 0 && intensity <= 20000))
+		throw new Error('pointLight: intensity — от 0 до 20000');
+	if (!(distance > 0 && distance <= 600)) throw new Error('pointLight: distance — от 0 до 600');
 	if (!HEX_COLOR.test(color)) throw new Error('pointLight: color — ожидается #rrggbb');
 	return {
 		kind: 'light',

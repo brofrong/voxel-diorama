@@ -1,10 +1,11 @@
 <script lang="ts">
-	import type { QualityLevel, QualitySetting, SkyKind } from '#engine';
+	import type { QualityLevel, QualitySetting, Season, SkyKind } from '#engine';
 	import {
 		FLY_SPEED,
 		formatHour,
 		QUALITY_NAMES,
 		QUALITY_OPTIONS,
+		SEASON_OPTIONS,
 		SKY_OPTIONS,
 		SPEED_OPTIONS,
 	} from '#lib/client/settings.ts';
@@ -13,6 +14,8 @@
 		hour: number;
 		speed: number;
 		sky: SkyKind;
+		season: Season;
+		lamps: boolean;
 		quality: QualitySetting;
 		effectiveQuality: QualityLevel;
 		particles: boolean;
@@ -23,6 +26,9 @@
 		onDrag: (dragging: boolean) => void;
 		onSpeed: (speed: number) => void;
 		onSky: (sky: SkyKind) => void;
+		onSeason: (season: Season) => void;
+		onLamps: (on: boolean) => void;
+		onAssemble: () => void;
 		onQuality: (quality: QualitySetting) => void;
 		onParticles: (on: boolean) => void;
 		onAutoRotate: (on: boolean) => void;
@@ -61,7 +67,7 @@
 				<button
 					type="button"
 					aria-pressed={p.speed === option.value}
-					class:active={p.speed === option.value}
+					class={{ active: p.speed === option.value }}
 					onclick={() => p.onSpeed(option.value)}>{option.label}</button
 				>
 			{/each}
@@ -75,12 +81,26 @@
 				<button
 					type="button"
 					aria-pressed={p.sky === option.value}
-					class:active={p.sky === option.value}
+					class={{ active: p.sky === option.value }}
 					onclick={() => p.onSky(option.value)}
 				>
 					<span class="swatch" style:background={option.swatch}></span>
 					{option.label}
 				</button>
+			{/each}
+		</fieldset>
+	</section>
+
+	<section>
+		<span class="title" id="season-label">Season</span>
+		<fieldset class="segmented" aria-labelledby="season-label">
+			{#each SEASON_OPTIONS as option (option.value)}
+				<button
+					type="button"
+					aria-pressed={p.season === option.value}
+					class={{ active: p.season === option.value }}
+					onclick={() => p.onSeason(option.value)}>{option.label}</button
+				>
 			{/each}
 		</fieldset>
 	</section>
@@ -96,7 +116,7 @@
 				<button
 					type="button"
 					aria-pressed={p.quality === option.value}
-					class:active={p.quality === option.value}
+					class={{ active: p.quality === option.value }}
 					onclick={() => p.onQuality(option.value)}>{option.label}</button
 				>
 			{/each}
@@ -104,6 +124,13 @@
 	</section>
 
 	<section class="toggles">
+		<label
+			><input
+				type="checkbox"
+				checked={p.lamps}
+				onchange={(e) => p.onLamps(e.currentTarget.checked)}
+			/> Lights</label
+		>
 		<label
 			><input
 				type="checkbox"
@@ -147,6 +174,7 @@
 		</p>
 	</section>
 
+	<button type="button" onclick={p.onAssemble}>Rebuild it from voxels</button>
 	<button type="button" class="reset" onclick={p.onReset}>Reset to diorama defaults</button>
 </div>
 
@@ -163,6 +191,8 @@
 		display: grid;
 		gap: 14px;
 		z-index: 10;
+		max-height: calc(100dvh - 80px);
+		overflow-y: auto;
 	}
 	section {
 		display: grid;

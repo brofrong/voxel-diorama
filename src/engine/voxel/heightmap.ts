@@ -68,3 +68,29 @@ export function buildHeightmap(world: VoxelWorld, materials: readonly Material[]
 		},
 	};
 }
+
+/** Поверхность ниже `ceiling` — для дождя из тучи: сама туча каплям не мешает. */
+export function surfaceBelow(world: VoxelWorld, ceiling: number): Int16Array {
+	const [sx, sy, sz] = world.size;
+	const surface = new Int16Array(sx * sz);
+	const from = Math.min(sy, Math.ceil(ceiling)) - 1;
+	for (const { coord, data } of world.chunks.values()) {
+		const [cx, cy, cz] = coord;
+		const base = cy * CHUNK;
+		if (base > from) continue;
+		for (let lz = 0; lz < CHUNK; lz++) {
+			for (let lx = 0; lx < CHUNK; lx++) {
+				const x = cx * CHUNK + lx;
+				const z = cz * CHUNK + lz;
+				if (x >= sx || z >= sz) continue;
+				const i = x + z * sx;
+				for (let ly = Math.min(CHUNK - 1, from - base); ly >= 0; ly--) {
+					if (data[chunkIndex(lx, ly, lz)] === 0) continue;
+					if (base + ly + 1 > surface[i]) surface[i] = base + ly + 1;
+					break;
+				}
+			}
+		}
+	}
+	return surface;
+}

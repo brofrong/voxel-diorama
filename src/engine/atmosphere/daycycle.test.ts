@@ -6,6 +6,7 @@ import {
 	directionalLight,
 	emissiveScale,
 	hourAt,
+	lightingAt,
 	nightFactor,
 	paletteAt,
 	sunDirection,
@@ -112,5 +113,32 @@ describe('часы суток', () => {
 		expect(clock.hour).toBe(18.5);
 		expect(clock.speed).toBe(0);
 		expect(clock.cycle).toBe(60);
+	});
+});
+
+describe('lightingAt: режиссёрский свет', () => {
+	test('без настроек — обычный свет часа', () => {
+		expect(lightingAt(9)).toEqual({ palette: paletteAt(9), ...directionalLight(9) });
+	});
+
+	test('ключевой свет не зависит от часа, остальное — из палитры', () => {
+		const look = {
+			key: { from: [0, 3, 4] as [number, number, number], color: '#112233', intensity: 2 },
+			horizon: '#445566',
+		};
+		const night = lightingAt(23, look);
+		expect(night.direction).toEqual([0, 0.6, 0.8]);
+		expect(night.intensityFactor).toBe(1);
+		expect(night.palette.sunColor).toBe('#112233');
+		expect(night.palette.sunIntensity).toBe(2);
+		expect(night.palette.horizon).toBe('#445566');
+		expect(night.palette.zenith).toBe(paletteAt(23).zenith);
+		expect(lightingAt(12, look).direction).toEqual(night.direction);
+	});
+
+	test('настройки не портят общие палитры', () => {
+		const before = paletteAt(23);
+		lightingAt(23, { zenith: '#000000', ambient: { intensity: 9 }, exposure: 3 });
+		expect(paletteAt(23)).toEqual(before);
 	});
 });

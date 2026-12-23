@@ -86,9 +86,9 @@ describe('scale, pivot, anchors', () => {
 		expect(m.anchors).toEqual({ hub: [1, 2, 0] });
 	});
 
-	test('scale вне (0, 1] — ошибка', () => {
+	test('scale вне (0, 4] — ошибка', () => {
 		expect(() => model({ size: [1, 1, 1], palette, scale: 0 }, () => {})).toThrow('scale модели');
-		expect(() => model({ size: [1, 1, 1], palette, scale: 2 }, () => {})).toThrow('scale модели');
+		expect(() => model({ size: [1, 1, 1], palette, scale: 5 }, () => {})).toThrow('scale модели');
 	});
 
 	test('имя якоря модели проверяется', () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { AtmosphereContext, Vec3 } from '../../engine/types.ts';
 import { pointLight } from './lights.ts';
-import { fireflies, fountain, PARTICLE_TEMPLATES, pour, smoke, snow } from './particles.ts';
+import { fireflies, fountain, PARTICLE_TEMPLATES, pour, rain, smoke, snow } from './particles.ts';
 import { createAtmosphereRuntime } from './runtime.ts';
 
 const ctx = (over: Partial<AtmosphereContext> = {}): AtmosphereContext => ({
@@ -142,4 +142,35 @@ describe('струи: velocity и lifetime точечного эмиттера',
 		expect(e.lifetime).toBe(2.5);
 		expect(e.count).toBe(100);
 	});
+});
+
+describe('осадки из-под потолка (top)', () => {
+	test('дождь начинается с top и не видит того, что выше', () => {
+		const [e] = run([rain({ area: [0, 0, 10, 10], top: 20 })]).emitters;
+		expect(e.origin[1]).toBe(20);
+		expect(e.ceiling).toBe(20);
+		const [full] = run([rain({ area: [0, 0, 10, 10] })]).emitters;
+		expect(full.origin[1]).toBe(40);
+		expect(full.ceiling).toBeUndefined();
+		expect(e.lifetime).toBeCloseTo(full.lifetime / 2, 6);
+	});
+
+	test('scale: частицы крупнее и падают быстрее', () => {
+		const [e] = run([rain({ scale: 4 })]).emitters;
+		const [one] = run([rain()]).emitters;
+		expect(e.size[0]).toBeCloseTo(one.size[0] * 4, 6);
+		expect(e.velocity[1]).toBeCloseTo(one.velocity[1] * 4, 6);
+		expect(e.lifetime).toBeCloseTo(one.lifetime / 4, 6);
+		expect(() => rain({ scale: 20 })).toThrow('scale');
+	});
+
+	test('top — только у осадков', () => {
+		expect(() => snow({ top: 0 })).toThrow('top');
+	});
+});
+
+test('свет большой сцены: сила до 20 000, дальность до 600', () => {
+	expect(() => pointLight({ at: [0, 0, 0], intensity: 20000, distance: 600 })).not.toThrow();
+	expect(() => pointLight({ at: [0, 0, 0], intensity: 20001 })).toThrow();
+	expect(() => pointLight({ at: [0, 0, 0], distance: 601 })).toThrow();
 });

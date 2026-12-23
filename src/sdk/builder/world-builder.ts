@@ -1,12 +1,14 @@
 import type { Material, Vec3 } from '../../engine/types.ts';
-import { MAX_MATERIALS } from '../../engine/voxel/constants.ts';
+import { DETAIL_MAX_SIZE, MAX_MATERIALS } from '../../engine/voxel/constants.ts';
 import { VoxelWorld } from '../../engine/voxel/world.ts';
-import { ANCHOR_NAME_RE, rotateFootprint } from '../anchors.ts';
+import { ANCHOR_NAME_RE } from '../anchors.ts';
 import { AIR, materialSignature } from '../materials.ts';
 import { createNoise2D, createNoise3D, type Noise2D } from '../noise.ts';
 import { createRng, type Rng } from '../rng.ts';
 import { VoxelCanvas } from './canvas.ts';
-import { type Model, modelIndex } from './model.ts';
+import { DetailBuilder } from './detail.ts';
+import type { Model } from './model.ts';
+import { ROTATIONS, stampModel } from './stamp.ts';
 
 export type Rotation = 0 | 90 | 180 | 270;
 export type TerrainNoise = 'flat' | 'hills' | 'mountains';
@@ -144,8 +146,6 @@ const TERRAIN_PRESETS: Record<TerrainNoise, { amp: number; scale: number; octave
 
 export const DEFAULT_WATER: Material = { color: '#3a7bd5', emissive: 0, kind: 'water', vary: 0 };
 
-const ROTATIONS: readonly Rotation[] = [0, 90, 180, 270];
-
 /** Строитель мира диорамы — объект `w` в `build(w)`. */
 export class WorldBuilder extends VoxelCanvas {
 	readonly world: VoxelWorld;
@@ -161,6 +161,7 @@ export class WorldBuilder extends VoxelCanvas {
 	private readonly bySignature = new Map<string, number>();
 	private readonly paletteNames: ReadonlySet<string>;
 	private readonly anchorMap = new Map<string, Vec3>();
+	private detailBuilder: DetailBuilder | null = null;
 
 	constructor(size: Vec3, palette: Record<string, Material>, seed: number) {
 		super();
@@ -318,54 +319,51 @@ export class WorldBuilder extends VoxelCanvas {
 				if (this.anchorMap.has(full)) throw new Error(`якорь "${full}" уже есть`);
 			}
 		}
-		const [sx, sy, sz] = source.size;
-		const ids = source.materials.map(({ name, material }) =>
-			this.resolveModelMaterial(name, material),
+		const anchors = stampModel(source, at, rotate, this.modelIds(source), (x, y, z, id) =>
+			this.write(x, y, z, id),
 		);
-		const sideways = rotate === 90 || rotate === 270;
-		const footX = sideways ? sz : sx;
-		const footZ = sideways ? sx : sz;
-		const ox = Math.floor(at[0]) - Math.floor(footX / 2);
-		const oy = Math.floor(at[1]);
-		const oz = Math.floor(at[2]) - Math.floor(footZ / 2);
-		for (let z = 0; z < sz; z++) {
-			for (let y = 0; y < sy; y++) {
-				for (let x = 0; x < sx; x++) {
-					const local = source.data[modelIndex(source.size, x, y, z)];
-					if (local === 0) continue;
-					let rx: number;
-					let rz: number;
-					switch (rotate) {
-						case 0:
-							rx = x;
-							rz = z;
-							break;
-						case 90:
-							rx = sz - 1 - z;
-							rz = x;
-							break;
-						case 180:
-							rx = sx - 1 - x;
-							rz = sz - 1 - z;
-							break;
-						case 270:
-							rx = z;
-							rz = sx - 1 - x;
-							break;
-						default:
-							throw new Error(`rotate должен быть 0, 90, 180 или 270, получено ${String(rotate)}`);
-					}
-					this.write(ox + rx, oy + y, oz + rz, ids[local - 1]);
-				}
-			}
-		}
-		const anchors: Record<string, Vec3> = {};
-		for (const [key, p] of Object.entries(source.anchors)) {
-			const [rx, rz] = rotateFootprint(p[0], p[2], sx, sz, rotate);
-			anchors[key] = [ox + rx, oy + p[1], oz + rz];
-			if (options.name !== undefined) this.registerAnchor(`${options.name}.${key}`, anchors[key]);
+		if (options.name !== undefined) {
+			for (const [key, p] of Object.entries(anchors))
+				this.registerAnchor(`${options.name}.${key}`, p);
 		}
 		return { anchors };
+	}
+
+	private modelIds(source: Model): number[] {
+		return source.materials.map(({ name, material }) => this.resolveModelMaterial(name, material));
+	}
+
+	/**
+	 * Мелкие воксели — в 4 раза меньше обычных, с теми же кистями и палитрой. Для статичного
+	 * декора: перила, посуда, флаги, черепица, цветы. Координаты кистей — в мелких вокселях
+	 * (мировые × 4, см. `detail.at`). Мир — не больше 256 по каждой оси.
+	 */
+	get detail(): DetailBuilder {
+		if (!this.detailBuilder) {
+			if (this.size.some((n) => n > DETAIL_MAX_SIZE)) {
+				throw new Error(
+					`w.detail: мир не больше ${DETAIL_MAX_SIZE} по каждой оси, сейчас ${this.size.join('×')}`,
+				);
+			}
+			this.detailBuilder = new DetailBuilder(
+				this.size,
+				(name) => this.resolve(name),
+				(source) => this.modelIds(source),
+			);
+		}
+		return this.detailBuilder;
+	}
+
+	/** Мир мелких вокселей или null, если `detail` не понадобился. */
+	get detailWorld(): VoxelWorld | null {
+		return this.detailBuilder && this.detailBuilder.world.chunks.size > 0
+			? this.detailBuilder.world
+			: null;
+	}
+
+	/** Сколько мелких вокселей не поместилось в мир. */
+	get detailOutOfBounds(): number {
+		return this.detailBuilder?.outOfBounds ?? 0;
 	}
 
 	private resolveSet(names: string | string[]): Set<number> {

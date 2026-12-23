@@ -8,8 +8,10 @@ import {
 	checkAtmosphere,
 	checkEntities,
 	entityWarnings,
+	lintWarnings,
 	SIZE_LIMIT_BYTES,
 	SLUG_RE,
+	toSceneConfig,
 } from '#sdk';
 
 import { listSlugs, loadDiorama, ROOT } from './lib/dioramas.ts';
@@ -77,6 +79,7 @@ for (const slug of targets) {
 			...bakeWarnings(stats),
 			...entityWarnings(entityStats),
 			...atmosphereWarnings(atmosphereStats),
+			...lintWarnings(result, toSceneConfig(diorama).camera),
 		]) {
 			console.log(`  ⚠ ${warning}`);
 		}

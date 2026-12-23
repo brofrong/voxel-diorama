@@ -6,11 +6,13 @@
 
 	import type {
 		AtmosphereFactory,
+		CameraMode,
 		DioramaController,
 		EntityFactory,
 		QualityLevel,
 		QualitySetting,
 		SceneConfig,
+		Season,
 		SkyKind,
 	} from '#engine';
 	import { loadDioramaModule } from '#lib/client/diorama-loader.ts';
@@ -21,6 +23,8 @@
 		saveSettings,
 		type ViewerSettings,
 	} from '#lib/client/settings.ts';
+	import Icon from '#lib/components/Icon.svelte';
+	import PhotoPanel from '#lib/components/PhotoPanel.svelte';
 	import SettingsPanel from '#lib/components/SettingsPanel.svelte';
 	import { withBase } from '#lib/paths.ts';
 	import type { CardData } from '#lib/types.ts';
@@ -55,6 +59,16 @@
 	let fps = $state(0);
 	let effectiveQuality = $state<QualityLevel>('high');
 	let dragging = false;
+	let season = $state<Season>('default');
+	let lamps = $state(true);
+	let mode = $state<CameraMode>('orbit');
+	let sound = $state(false);
+	let photoOpen = $state(false);
+	/** Идёт запись видео: интерфейс спрятан, чтобы не мешать. */
+	let recording = $state(false);
+	/** `?wallpaper` — чистая живая сцена без интерфейса: для «живых обоев» и заставок. */
+	let bare = $state(false);
+	let notice = $state('');
 
 	// В dev мир печётся на лету (свежий на каждый запрос); в сборке — версия по содержимому.
 	const worldUrl = (): string =>
@@ -85,26 +99,32 @@
 	}
 
 	function exposeDevApi(ctl: DioramaController): void {
+		const upload = async (width: number, height: number, query = '') => {
+			const blob = await ctl.captureThumbnail({ width, height });
+			const response = await fetch(`/__dev/thumb/${card.slug}${query}`, {
+				method: 'POST',
+				body: blob,
+				headers: { 'Content-Type': 'image/webp', 'X-Diorama-Thumb': '1' },
+			});
+			return await response.json();
+		};
 		window.__diorama = {
 			slug: card.slug,
 			setTime: (time) => ctl.setTime(time),
 			setHour: (h) => ctl.setHour(h),
+			advance: (seconds) => ctl.advance(seconds),
 			setSky: (kind) => ctl.setSky({ kind }),
 			setQuality: (q) => ctl.setQuality(q),
-			setView(azimuth, elevation, zoom) {
+			setView(azimuth, elevation, zoom, target) {
 				// Иначе автоповорот сразу уведёт камеру с выбранного ракурса.
 				ctl.setAutoRotate(false);
-				ctl.setView({ azimuth, elevation, zoom });
+				ctl.setView({ azimuth, elevation, zoom, target });
 			},
-			async saveThumbnail() {
-				const blob = await ctl.captureThumbnail({ width: 1200, height: 800 });
-				const response = await fetch(`/__dev/thumb/${card.slug}`, {
-					method: 'POST',
-					body: blob,
-					headers: { 'Content-Type': 'image/webp', 'X-Diorama-Thumb': '1' },
-				});
-				return await response.json();
-			},
+			setSeason: (season) => ctl.setSeason(season),
+			setMode: (mode) => ctl.setMode(mode),
+			setLamps: (on) => ctl.setLamps(on),
+			saveThumbnail: () => upload(1200, 800),
+			shot: (name, width = 1200, height = 800) => upload(width, height, `?shot=${name}`),
 		};
 	}
 
@@ -131,6 +151,7 @@
 	onMount(() => {
 		let disposed = false;
 		capture = new URLSearchParams(location.search).has('capture');
+		bare = new URLSearchParams(location.search).has('wallpaper');
 		canFullscreen = document.fullscreenEnabled === true;
 		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		hour = scene.time.start;
@@ -169,6 +190,13 @@
 					quality: settings.quality,
 					particles: settings.particles,
 					flySpeed: settings.flySpeed,
+					assemble: !reducedMotion && !bare,
+					onModeChange: (m) => {
+						mode = m;
+					},
+					onLampsChange: (on) => {
+						lamps = on;
+					},
 				});
 				if (disposed) {
 					ctl.dispose();
@@ -234,7 +262,23 @@
 		},
 		onSky(kind: SkyKind) {
 			skyKind = kind;
-			controller?.setSky({ kind, color: kind === 'solid' ? scene.sky.color : undefined });
+			controller?.setSky({
+				kind,
+				color: kind === 'solid' ? scene.sky.color : undefined,
+				moon: kind === 'stylized' ? scene.sky.moon : undefined,
+			});
+		},
+		onSeason(next: Season) {
+			season = next;
+			controller?.setSeason(next);
+		},
+		onLamps(on: boolean) {
+			lamps = on;
+			controller?.setLamps(on);
+		},
+		onAssemble() {
+			menuOpen = false;
+			controller?.playAssembly();
 		},
 		onQuality(q: QualitySetting) {
 			persist({ quality: q });
@@ -262,16 +306,42 @@
 			controller?.setHour(hour);
 			controller?.setTimeSpeed(speed);
 			controller?.setSky(scene.sky);
+			handlers.onSeason('default');
+			handlers.onLamps(true);
 		},
 	};
 
+	function switchMode(next: CameraMode): void {
+		if (!controller) return;
+		const target = mode === next ? 'orbit' : next;
+		if (controller.setMode(target)) mode = target;
+		else say('There is nowhere to stand in this diorama.');
+	}
+
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+	function say(text: string): void {
+		notice = text;
+		clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = ''), 3000);
+	}
+
+	function toggleSound(): void {
+		sound = !sound;
+		controller?.setSound(sound);
+	}
+
 	function onWindowKey(e: KeyboardEvent): void {
-		if (e.key === 'Escape') menuOpen = false;
+		if (e.key !== 'Escape') return;
+		menuOpen = false;
+		photoOpen = false;
+		// Захват указателя браузер снимает сам; без захвата (перетаскивание, облёт) выходим здесь.
+		if (mode !== 'orbit' && !recording) switchMode(mode);
 	}
 
 	function onWindowPointer(e: PointerEvent): void {
 		const target = e.target as HTMLElement | null;
 		if (menuOpen && !target?.closest('.panel, .settings-button')) menuOpen = false;
+		if (photoOpen && !recording && !target?.closest('.photo, .photo-button')) photoOpen = false;
 		// Клик по сцене снимает фокус с кнопок: иначе пробел нажимал бы их, а не поднимал камеру.
 		if (target === canvas && document.activeElement instanceof HTMLElement)
 			document.activeElement.blur();
@@ -285,7 +355,7 @@
 
 <svelte:window onkeydown={onWindowKey} onpointerdown={onWindowPointer} />
 
-<div class="viewer" class:capture data-status={status}>
+<div class={['viewer', { capture }]} data-status={status}>
 	<canvas bind:this={canvas}></canvas>
 
 	{#if status === 'loading'}
@@ -325,7 +395,13 @@
 		</div>
 	{/if}
 
-	{#if !capture}
+	{#if notice}<div class="hud notice" role="status">{notice}</div>{/if}
+
+	{#if !capture && !bare && status === 'ready' && controller && canvas && photoOpen}
+		<PhotoPanel {controller} {canvas} slug={card.slug} bind:recording onMode={(m) => (mode = m)} />
+	{/if}
+
+	{#if !capture && !bare && !recording}
 		<header class="hud top">
 			<a class="back" href={resolve('/')}>← All dioramas</a>
 			<h1>{card.title}</h1>
@@ -334,12 +410,54 @@
 			{#if settings.showFps}
 				<div class="hud fps">{fps > 0 ? fps : '—'} FPS</div>
 			{/if}
+			{#if mode === 'walk'}
+				<div class="hud hint">
+					<span><kbd>WASD</kbd> walk</span>
+					<span><kbd>Space</kbd> jump</span>
+					<span><kbd>Shift</kbd> run</span>
+					<span>mouse to look · <kbd>Esc</kbd> to leave</span>
+				</div>
+			{/if}
 			<div class="hud bottom">
 				<button type="button" onclick={togglePause} aria-label={paused ? 'Resume' : 'Pause'}>
-					{paused ? '▶' : '❚❚'}
+					<Icon name={paused ? 'play' : 'pause'} />
 				</button>
+				<button
+					type="button"
+					class={{ active: mode === 'walk' }}
+					aria-pressed={mode === 'walk'}
+					title="Walk inside"
+					aria-label="Walk inside"
+					onclick={() => switchMode('walk')}><Icon name="walk" /></button
+				>
+				<button
+					type="button"
+					class={{ active: mode === 'tour' }}
+					aria-pressed={mode === 'tour'}
+					title="Fly-through"
+					aria-label="Fly-through"
+					onclick={() => switchMode('tour')}><Icon name="tour" /></button
+				>
+				<button
+					type="button"
+					class={{ active: sound }}
+					aria-pressed={sound}
+					title="Sound"
+					aria-label="Sound"
+					onclick={toggleSound}><Icon name={sound ? 'sound' : 'mute'} /></button
+				>
+				<button
+					type="button"
+					class={['photo-button', { active: photoOpen }]}
+					aria-expanded={photoOpen}
+					title="Wallpaper and video"
+					aria-label="Wallpaper and video"
+					onclick={() => (photoOpen = !photoOpen)}><Icon name="photo" /></button
+				>
 				{#if canFullscreen}
-					<button type="button" onclick={toggleFullscreen} aria-label="Fullscreen">⛶</button>
+					<button type="button" onclick={toggleFullscreen} aria-label="Fullscreen"
+						><Icon name="fullscreen" /></button
+					>
 				{/if}
 			</div>
 			<button
@@ -354,6 +472,8 @@
 					{hour}
 					{speed}
 					sky={skyKind}
+					{season}
+					{lamps}
 					quality={settings.quality}
 					{effectiveQuality}
 					particles={settings.particles}
@@ -465,6 +585,44 @@
 		bottom: 16px;
 		left: 50%;
 		transform: translateX(-50%);
+	}
+	.bottom {
+		gap: 6px;
+		padding: 8px;
+	}
+	.bottom button {
+		display: grid;
+		place-items: center;
+	}
+	.bottom button.active {
+		background: var(--accent);
+		color: #1a1206;
+	}
+	.hint {
+		bottom: 84px;
+		left: 50%;
+		transform: translateX(-50%);
+		font-size: 13px;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.hint kbd {
+		padding: 1px 6px;
+		border-radius: 5px;
+		background: var(--surface-2);
+		color: var(--text);
+		font: inherit;
+	}
+	.notice {
+		top: 76px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 11;
+	}
+	@media (pointer: coarse) {
+		.hint {
+			display: none;
+		}
 	}
 	button {
 		min-width: 40px;

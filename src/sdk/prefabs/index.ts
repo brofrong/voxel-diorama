@@ -1,5 +1,6 @@
 export { type BirdOptions, bird } from './bird.ts';
 export { boat } from './boat.ts';
+export { type BuildingOptions, type BuildingRoof, building } from './building.ts';
 export { campfire } from './campfire.ts';
 export { type CatOptions, cat } from './cat.ts';
 export { type HouseOptions, house } from './house.ts';
@@ -15,6 +16,7 @@ export {
 	type ToriiOptions,
 	torii,
 } from './shrine.ts';
+export { type TowerOptions, tower } from './tower.ts';
 export { type TreeOptions, tree } from './tree.ts';
 export { type BushOptions, bush, type FloraOptions, maple, sakura, willow } from './trees.ts';
 export { type VillagerOptions, villager } from './villager.ts';

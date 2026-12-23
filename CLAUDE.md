@@ -15,6 +15,9 @@ Bun · SvelteKit 3 + Svelte 5 (runes) · Vite 8 · Three.js (`WebGPURenderer` + 
 | `bun run dev`                               | dev-сервер; диорамы запекаются на лету, правки диорам прилетают во вьюер через HMR                                        |
 | `bun run diorama:new <slug> "Название"`     | создать диораму из шаблона                                                                                                |
 | `bun run diorama:check [slug] [--no-types]` | типы + валидация + запекание + статистика и предупреждения                                                                |
+| `bun run diorama:shot <slug>`               | черновые PNG с 4 ракурсов без браузера (`--view`, `--hour`, `--season`, `--time`), пишет в `.shots/`                      |
+| `bun run diorama:render <slug>`             | обои 3840×2160 с трассировкой лучей (`--size`, `--spp`, `--out`)                                                          |
+| `bun run vox:import <файл.vox> <slug>`      | модель MagicaVoxel → `src/dioramas/<slug>/models/*.ts`                                                                    |
 | `bun run check`                             | линтер, форматирование, типы и все тесты                                                                                  |
 | `bun run format`                            | автоформатирование (`bun fmt`)                                                                                            |
 | `bun run build`                             | запекание всех диорам в `static/baked` + статическая сборка в `build/`; требует `SITE_ORIGIN` (и `BASE_PATH` для подпути) |
@@ -24,6 +27,7 @@ Bun · SvelteKit 3 + Svelte 5 (runes) · Vite 8 · Three.js (`WebGPURenderer` + 
 
 - `src/engine/` — 3D-движок (Three.js), **не импортирует Svelte**. Публичное API — `#engine` (`mountDiorama`).
 - `src/sdk/` — API диорам (`defineDiorama`, builder, `prefabs`), **не импортирует three**. Публичное API — `#sdk`.
+- `src/tracer/` — трассировщик лучей на процессоре (не импортирует three и Svelte): запечённый свет для `.vxb`, снимки `diorama:shot`/`diorama:render`, фоторежим сайта (в воркерах). Публичное API — `#tracer`.
 - `src/dioramas/<slug>/index.ts` — контент: одна папка = одна диорама, `export default defineDiorama({…})`.
 - `src/lib/`, `src/routes/` — сайт (всё prerender).
 - `vite/` — dev-плагины (запекание `/baked/<slug>.vxb`, приём скриншотов `POST /__dev/thumb/<slug>`).
@@ -39,11 +43,20 @@ Bun · SvelteKit 3 + Svelte 5 (runes) · Vite 8 · Three.js (`WebGPURenderer` + 
 - Картинка: у материала `vary` — разброс оттенка между вокселями (шум в шейдере по номеру вокселя, палитру не тратит; хранится в `.vxb` v3). Конвейер: GTAO → bloom по эмиссии → tilt-shift (`camera.tiltShift`) → тонмаппинг → цветокоррекция (`GRADE` в `render/pipeline.ts`). `atmosphere.haze` — воздушная перспектива (fogNode сцены), `atmosphere.backdrop` — задник из освещённых вокселей (облака, горы, облачное море).
 - Кисти SDK: `blob`/`ellipsoid`/`cone`/`curve`/`shade` (мир и модели), `grass`/`flowers`/`moss`/`vines`/`island`/`waterfall` (мир). Визуальное ревью новых диорам — в цикле с агентом `diorama-critic` (`.claude/agents/`).
 - Импорты: внутри `src/engine`, `src/sdk`, `scripts`, `vite` — относительные с `.ts`; в `src/lib`/`src/routes` — `#lib/...ts`, `#sdk`, `#engine`.
+- Трассировщик повторяет картинку движка: меняешь небо, дымку, материалы, сезоны или задник в `src/engine` — правь и `src/tracer` (общие формулы и константы держим в `engine/atmosphere/*` и `render/look.ts`). Проверка — снимок из превью рядом с `diorama:shot`.
+- `scripts/tracer/` — консольная обёртка: `bun build --compile` с AOT-компиляцией, бинарник кешируется в `.cache/tracer-<хеш>`. Горячий код: классы с явными полями, без spread и деструктуризации; данные из `postMessage`/JSON сперва в `tracer/live.ts` — иначе AOT медленнее JIT.
+- Свет: при запекании лучи считают объёмную карту (небо, лампы, отскок) → она в `.vxb` v4, шейдер читает её как 3D-текстуру. Грани мира — 8 байт (`voxel/mesher.ts` + `render/quads.ts`), цвета — в таблице на видеокарте (`palette-atlas.ts`).
+- Свой цикл кадров: у рендерера `frameAutoUpdate = false`, `frame()` сам зовёт `updateFrame()` — иначе снимки из скрытой вкладки выходят неполными.
 - Three.js — только из `three/webgpu`, `three/tsl`, `three/addons/...`.
 - SvelteKit 3: конфиг кита в `vite.config.ts`, окружение — `$app/env`.
 - Скриншоты и визуальные проверки — через встроенный браузер T3 (`preview_*`), Playwright не используем.
-- Тесты — `bun test`, рядом с кодом (`*.test.ts`). Перед коммитом — `bun run format && bun run check`.
+- Тесты — `bun run test` (4 процесса; запекание диорам разбито на `content-N.test.ts`), рядом с кодом (`*.test.ts`). Перед коммитом — `bun run format && bun run check`.
 - Сущности (`entities`): модели и rig'и с поведениями (`spin`, `bob`, `sway`, `orbit`, `keyframes`, `walkPath`, `wander`, `flock`, `custom`, `limbs`). Скелеты rig'а: `biped`/`quadruped`/`bird` (встроенная походка) и `custom` (любые части; двигает их `limbs`). Поза — функция от `t` и seed (детерминизм). Лицо сущности — +z, углы для авторов — в градусах.
+- Мелкие воксели `w.detail` (вчетверо мельче мира, отдельный слой чанков) и поля расстояний `sdf`/`w.sdf` — для деталей и плавных форм. Дома и башни по правилам — `prefabs.building`/`prefabs.tower`.
+- Режиссёрский свет `atmosphere.look` (`lightingAt` в `daycycle.ts`) не зависит от часа; `rain.top` — осадки из-под потолка (`surfaceBelow`). `lettering` — надписи, `blink` — вспышки, `sdf.lathe/tube/rotate/scale` — тела вращения и трубы. Модели-декорации (`scale` до 4) можно ставить вне сетки мира.
+- Dev-сервер запекает мир отдельным процессом (`scripts/bake-one.ts`), а не через `ssrLoadModule`: тот изредка отдаёт старую версию модуля.
+- Зритель: `src/engine/play/` (прогулка, облёт `camera.tour`, сборка мира, клики `onClick`, звук), сезоны — `atmosphere/seasons.ts` (перекраска зелени в шейдере), видео — `src/lib/client/photo.ts` (WebCodecs + mediabunny, покадрово через `controller.advance`).
+- `src/sdk/lint.ts` — замечания к композиции в `diorama:check`: висящие кусочки, растения на воде, кадр.
 - Якоря: `w.place(model, at, { name })` даёт `<name>.<якорь>`, `w.anchor(name, pos)` — свою точку; сущности ссылаются строкой (`at: 'mill.hub'`). Якоря запекаются в `.vxb` v2.
 
 ## Публикация

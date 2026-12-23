@@ -24,21 +24,24 @@ import {
 } from 'three/webgpu';
 
 import {
-	directionalLight,
 	emissiveScale,
+	lightingAt,
 	moonDirection,
 	nightFactor,
-	paletteAt,
 	sunDirection,
 } from '../atmosphere/daycycle.ts';
 import { createSkyView, type SkyView } from '../atmosphere/skies.ts';
-import type { QualityLevel, SceneConfig, SkyConfig, Vec3 } from '../types.ts';
+import type { CameraPose } from '../play/tour.ts';
+import type { LookConfig, QualityLevel, SceneConfig, SkyConfig, Vec3 } from '../types.ts';
+import { SUN_BOUNCE } from '../voxel/light-volume.ts';
 import { type BackdropView, createBackdropView } from './backdrop-view.ts';
 import { type Box, clampPan } from './fly.ts';
 import { createBaseMaterial } from './materials.ts';
 import { createPipeline, type Pipeline } from './pipeline.ts';
 import { CSM_MIN_SPAN, QUALITY_PRESETS, type QualityPreset } from './quality.ts';
 import type { AtmosphereUniforms } from './uniforms.ts';
+
+const BASE_FOV = 40;
 
 function disposeGroup(group: Group): void {
 	group.traverse((object) => {
@@ -60,10 +63,16 @@ export class Stage {
 	private readonly skyRadius: number;
 	private readonly seed: number;
 	private lastHour = 13;
+	/** 0 — все лампы выключены, 1 — горят. */
+	lamps = 1;
+	/** Камерой управляют снаружи (прогулка, облёт) — OrbitControls молчит. */
+	private external = false;
 	private readonly hazeColor = uniform(new Color('#ffffff'));
 	/** Глубина (от камеры), с которой начинается дымка: передний край диорамы. */
 	private readonly hazeNear = uniform(0);
 	private readonly backdrop: BackdropView | null;
+	private readonly fill: number;
+	private readonly look: LookConfig | undefined;
 	private readonly tiltShift: number;
 	private readonly center: Vector3;
 	private readonly radius: number;
@@ -100,7 +109,8 @@ export class Stage {
 		};
 
 		const far = config.camera.maxDistance * 2 + this.radius * 4;
-		this.camera = new PerspectiveCamera(40, 1, 0.5, far);
+		uniforms.worldHeight.value = sy;
+		this.camera = new PerspectiveCamera(BASE_FOV, 1, 0.5, far);
 		this.camera.position.set(...config.camera.position);
 		this.baseDistance = Math.hypot(
 			config.camera.position[0] - config.camera.target[0],
@@ -124,6 +134,8 @@ export class Stage {
 		this.sky = config.sky;
 		this.skyView = createSkyView(config.sky, this.scene, this.skyRadius, config.seed);
 		this.scene.fogNode = this.createHaze(config.haze, config.fog);
+		this.fill = config.fill ?? 1;
+		this.look = config.look;
 		this.backdrop = createBackdropView(config.backdrop, config.size, config.seed, this.scene);
 
 		this.sun.castShadow = true;
@@ -138,7 +150,7 @@ export class Stage {
 		shadowCamera.top = this.radius;
 		shadowCamera.bottom = -this.radius;
 		shadowCamera.near = 0.5;
-		shadowCamera.far = this.radius * 4;
+		shadowCamera.far = this.radius * 6;
 		shadowCamera.updateProjectionMatrix();
 
 		this.scene.add(this.sun, this.sun.target, this.hemi, this.world);
@@ -166,7 +178,7 @@ export class Stage {
 		const k = (haze * 0.25) / this.radiusXZ;
 		const depth = max(viewZ.sub(this.hazeNear), 0).mul(k);
 		const aerial = oneMinus(exp(depth.mul(depth).negate())).mul(0.85);
-		const below = smoothstep(0, -this.radiusXZ, positionWorld.y).mul(Math.min(1, haze * 1.2));
+		const below = smoothstep(0, -this.radiusXZ, positionWorld.y).mul(Math.min(1, haze * 1.7));
 		const dense = oneMinus(
 			exp(
 				viewZ
@@ -179,8 +191,8 @@ export class Stage {
 	}
 
 	setHour(hour: number): void {
-		const p = paletteAt(hour);
-		const light = directionalLight(hour);
+		const light = lightingAt(hour, this.look);
+		const p = light.palette;
 		const night = nightFactor(hour);
 		const direction = new Vector3(...light.direction);
 		this.sun.position.copy(this.center).addScaledVector(direction, this.radius * 2);
@@ -189,7 +201,7 @@ export class Stage {
 		this.sun.intensity = p.sunIntensity * light.intensityFactor;
 		this.hemi.color.set(p.hemiSky);
 		this.hemi.groundColor.set(p.hemiGround);
-		this.hemi.intensity = p.hemiIntensity;
+		this.hemi.intensity = p.hemiIntensity * this.fill;
 		this.lastHour = hour;
 		this.skyView.update({
 			palette: p,
@@ -199,11 +211,18 @@ export class Stage {
 			time: this.uniforms.time.value,
 		});
 		this.hazeColor.value.set(this.sky.kind === 'solid' ? (this.sky.color ?? p.horizon) : p.horizon);
-		this.backdrop?.update(this.uniforms.time.value, night);
+		this.backdrop?.update(this.uniforms.time.value, night, p.horizon);
 		this.renderer.toneMappingExposure = p.exposure;
 		this.pipeline?.setNight(night);
 		this.uniforms.night.value = night;
-		this.uniforms.emissiveScale.value = emissiveScale(night);
+		this.uniforms.emissiveScale.value = emissiveScale(night) * this.lamps;
+		this.uniforms.hemiSky.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
+		this.uniforms.hemiGround.value.copy(this.hemi.groundColor).multiplyScalar(this.hemi.intensity);
+		// Отражённый свет поверхностей: небо целиком и та часть солнца, что падает сверху.
+		this.uniforms.bounceLight.value
+			.copy(this.sun.color)
+			.multiplyScalar(this.sun.intensity * SUN_BOUNCE * Math.max(0, direction.y))
+			.add(this.uniforms.hemiSky.value);
 		this.uniforms.horizon.value.set(p.horizon);
 	}
 
@@ -231,9 +250,10 @@ export class Stage {
 
 	/**
 	 * Ракурс вокруг текущей цели: азимут и наклон в градусах (0° азимута — камера на +z,
-	 * 90° — на +x), zoom — множитель расстояния из конфига.
+	 * 90° — на +x), zoom — множитель расстояния из конфига, target — новая цель камеры.
 	 */
-	setView(azimuth: number, elevation: number, zoom = 1): void {
+	setView(azimuth: number, elevation: number, zoom = 1, target?: Vec3): void {
+		if (target) this.controls.target.set(...target);
 		const a = (azimuth * Math.PI) / 180;
 		const e = (Math.max(-10, Math.min(89, elevation)) * Math.PI) / 180;
 		const d = this.baseDistance * zoom;
@@ -244,6 +264,50 @@ export class Stage {
 			t.z + d * Math.cos(e) * Math.cos(a),
 		);
 		this.controls.update();
+	}
+
+	/** Отдать камеру внешнему управлению (поза) или вернуть (null). */
+	setPose(pose: CameraPose | null): void {
+		if (!pose) {
+			if (!this.external) return;
+			this.external = false;
+			this.controls.enabled = true;
+			this.setFov(BASE_FOV);
+			return;
+		}
+		this.external = true;
+		this.controls.enabled = false;
+		this.camera.position.set(...pose.position);
+		this.camera.lookAt(...pose.target);
+		this.setFov(pose.fov);
+	}
+
+	private setFov(fov: number): void {
+		if (this.camera.fov === fov) return;
+		this.camera.fov = fov;
+		this.camera.updateProjectionMatrix();
+	}
+
+	/** Где камера, куда смотрит и с каким углом обзора — для снимка трассировщиком. */
+	get pose(): CameraPose {
+		const d = this.camera.getWorldDirection(new Vector3());
+		const p = this.camera.position;
+		// Резкость — на цели вращения; в прогулке и облёте — на середине диорамы.
+		const aim = this.external ? this.center : this.controls.target;
+		const k = Math.max(1, d.dot(new Vector3().subVectors(aim, p)));
+		return {
+			position: [p.x, p.y, p.z],
+			target: [p.x + d.x * k, p.y + d.y * k, p.z + d.z * k],
+			fov: this.camera.fov,
+		};
+	}
+
+	/** Луч из камеры через точку экрана (−1..1). */
+	rayAt(x: number, y: number): { origin: Vec3; direction: Vec3 } {
+		this.camera.updateMatrixWorld();
+		const o = this.camera.position;
+		const d = new Vector3(x, y, 0.5).unproject(this.camera).sub(o).normalize();
+		return { origin: [o.x, o.y, o.z], direction: [d.x, d.y, d.z] };
 	}
 
 	setAutoRotate(on: boolean): void {
@@ -264,19 +328,20 @@ export class Stage {
 		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.preset.dpr));
 		this.sun.shadow.mapSize.set(this.preset.shadowMapSize, this.preset.shadowMapSize);
 		if (!this.shadowsFrozen) {
-			const shadow = this.sun.shadow as typeof this.sun.shadow & { shadowNode?: CSMShadowNode };
+			const shadow = this.sun.shadow;
 			const wantCsm = this.preset.csm && this.span > CSM_MIN_SPAN;
 			if (wantCsm && !shadow.shadowNode) {
 				shadow.shadowNode = new CSMShadowNode(this.sun, {
 					cascades: 3,
 					maxFar: this.camera.far,
 					mode: 'practical',
-					lightMargin: this.radius,
+					// Запас в сторону солнца: на закате высокие башни иначе не дают длинной тени.
+					lightMargin: this.radius * 2.5,
 				});
 			} else if (!wantCsm && shadow.shadowNode) {
 				shadow.shadowNode.dispose();
-				// undefined, не null: AnalyticLightNode проверяет именно `!== undefined`.
-				shadow.shadowNode = undefined;
+				// Именно null: с three r188 AnalyticLightNode проверяет `!== null`.
+				shadow.shadowNode = null;
 			}
 		}
 		this.uniforms.waves.value = this.preset.waves ? 1 : 0;
@@ -293,7 +358,7 @@ export class Stage {
 	}
 
 	render(): void {
-		this.controls.update();
+		if (!this.external) this.controls.update();
 		this.hazeNear.value = Math.max(0, this.camera.position.distanceTo(this.center) - this.radiusXZ);
 		this.skyView.follow(this.camera.position);
 		this.shadowsFrozen = true;

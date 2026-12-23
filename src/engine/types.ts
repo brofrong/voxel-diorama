@@ -18,6 +18,8 @@ export interface SkyConfig {
 	kind: SkyKind;
 	/** Только для `solid`: фиксированный цвет фона. */
 	color?: string;
+	/** Только для `stylized`: во сколько раз луна крупнее обычной (2..12) — с кратерами и ореолом. */
+	moon?: number;
 }
 
 export interface Material {
@@ -38,6 +40,22 @@ export interface CameraConfig {
 	maxDistance: number;
 	/** 0..1 — размытие верха и низа кадра (эффект миниатюры). */
 	tiltShift: number;
+	/** Кадры облёта; пусто — облёт строится сам от ракурса автора. */
+	tour?: TourShot[];
+}
+
+export interface TourPoint {
+	position: Vec3;
+	target: Vec3;
+	/** Угол обзора, градусы (по умолчанию 40). */
+	fov?: number;
+}
+
+/** Кадр облёта: камера плавно идёт от `from` к `to`. */
+export interface TourShot {
+	from: TourPoint;
+	to: TourPoint;
+	seconds: number;
 }
 
 /** Задник вокруг диорамы: объёмные облака, горы на горизонте, облачное море внизу. */
@@ -52,6 +70,18 @@ export interface BackdropConfig {
 	mountainColor?: string;
 }
 
+/** Режиссёрский свет: всё заданное здесь не зависит от часа (комната, сцена, студия). */
+export interface LookConfig {
+	/** Направленный свет с тенями: `from` — направление от сцены к источнику. */
+	key?: { from: Vec3; color?: string; intensity?: number };
+	/** Рассеянный свет сверху и снизу и его сила. */
+	ambient?: { sky?: string; ground?: string; intensity?: number };
+	/** Цвета неба `gradient` и `stylized`; `horizon` — ещё и цвет дымки. */
+	zenith?: string;
+	horizon?: string;
+	exposure?: number;
+}
+
 /** Всё, что движку нужно знать о диораме помимо вокселей. Сериализуемо (идёт из prerender). */
 export interface SceneConfig {
 	size: Vec3;
@@ -62,6 +92,9 @@ export interface SceneConfig {
 	fog: number;
 	/** 0..1 — воздушная перспектива: дальнее и то, что ниже диорамы, тонет в цвете неба. */
 	haze: number;
+	/** Множитель рассеянного света неба: >1 — тени мягче (контровой свет, ночь). */
+	fill?: number;
+	look?: LookConfig;
 	backdrop: BackdropConfig;
 	camera: CameraConfig;
 	base: BaseStyle;
@@ -98,11 +131,15 @@ export interface EntityPose {
 	lift: number;
 	/** Повороты частей (радианы, Euler XYZ), индексы как в `parts`. */
 	parts: Vec3[];
+	/** Сейчас не видна (вместе с привязанными светом и частицами). */
+	hidden?: boolean;
 }
 
 export interface EntityInstance {
 	id: string;
 	parts: EntityPartSpec[];
+	/** Реакция на клик (по умолчанию 'hop'). */
+	onClick?: ClickReaction;
 	pose(t: number): EntityPose;
 }
 
@@ -111,6 +148,9 @@ export interface WorldContext {
 	anchors: Readonly<Record<string, Vec3>>;
 	groundAt: (x: number, z: number) => number;
 }
+
+/** Что делает сущность, когда по ней кликают. */
+export type ClickReaction = 'hop' | 'spin' | 'scatter' | 'none' | { open: Vec3 };
 
 export type EntityFactory = (ctx: WorldContext) => EntityInstance[];
 export interface EmitterSpec {
@@ -135,6 +175,8 @@ export interface EmitterSpec {
 	blink: boolean;
 	groundRelative: boolean;
 	groundCull: boolean;
+	/** Осадки падают с этой высоты: всё, что выше (туча), им не мешает. */
+	ceiling?: number;
 	nightOnly: boolean;
 	/** Индекс экземпляра сущности (из списка, переданного движком) или null. */
 	attach: number | null;
